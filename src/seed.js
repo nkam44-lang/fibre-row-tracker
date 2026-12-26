@@ -32,6 +32,17 @@ const DEMO_USERS = [
   ['federal.works@demo.example', 'Federal works, zonal office', 'ministry', 'fmw'],
   ['rivers.works@demo.example', 'Rivers works, contracts unit', 'ministry', 'rvmw'],
   ['delta.works@demo.example', 'Delta works, contracts unit', 'ministry', 'dtmw'],
+  ['akwaibom.works@demo.example', 'Akwa Ibom works, contracts unit', 'ministry', 'akmw'],
+  ['crossriver.works@demo.example', 'Cross River works, contracts unit', 'ministry', 'crmw'],
+  ['bayelsa.works@demo.example', 'Bayelsa works, contracts unit', 'ministry', 'bymw'],
+  ['lagos.works@demo.example', 'Lagos works, contracts unit', 'ministry', 'lamw'],
+  ['kano.works@demo.example', 'Kano works, contracts unit', 'ministry', 'knmw'],
+  ['enugu.works@demo.example', 'Enugu works, contracts unit', 'ministry', 'enmw'],
+  ['plateau.works@demo.example', 'Plateau works, contracts unit', 'ministry', 'plmw'],
+  ['oyo.works@demo.example', 'Oyo works, contracts unit', 'ministry', 'oymw'],
+  ['borno.works@demo.example', 'Borno works, contracts unit', 'ministry', 'bomw'],
+  ['sokoto.works@demo.example', 'Sokoto works, contracts unit', 'ministry', 'skmw'],
+  ['fct.works@demo.example', 'FCT engineering services, contracts unit', 'ministry', 'fcmw'],
   ['field.team@demo.example', 'CNII field team', 'field', 'field'],
   ['coordinator@demo.example', 'Task force coordinator', 'admin', 'tf']
 ];

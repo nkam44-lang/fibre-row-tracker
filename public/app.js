@@ -140,7 +140,7 @@ async function vLanding() {
       <div class="ptabs" role="tablist" aria-label="Who is signing in">${Object.entries(PORTAL).map(([k, p]) => `<button type="button" role="tab" class="ptab${k === portal ? ' on' : ''}" aria-selected="${k === portal}" data-act="portal" data-id="${k}">${esc(p.tab)}</button>`).join('')}</div>
       ${Object.entries(PORTAL).map(([k, p]) => `<div class="ppane" data-portal="${k}"${k === portal ? '' : ' hidden'}>
         <h3>${esc(p.title)}</h3><p class="fine" style="margin:0 0 6px">${esc(p.note)}</p>
-        ${pub.demo.some(d => p.roles.includes(d.role)) ? `<details><summary>Demo accounts for this tab</summary><p class="fine">Each one uses the demo password set on the server.</p>${pub.demo.filter(d => p.roles.includes(d.role)).map(d => `<p class="demo"><code>${esc(d.email)}</code> · ${esc(d.name)}</p>`).join('')}</details>` : ''}
+        ${pub.demo.some(d => p.roles.includes(d.role)) ? `<details><summary>Demo accounts for this tab</summary><p class="fine">Each one uses the demo password set on the server.</p><div class="demolist">${pub.demo.filter(d => p.roles.includes(d.role)).map(d => `<p class="demo"><code>${esc(d.email)}</code> · ${esc(d.name)}</p>`).join('')}</div></details>` : ''}
       </div>`).join('')}
       <label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username" required>
       <label for="li-pw">Password</label><input id="li-pw" type="password" autocomplete="current-password" required>

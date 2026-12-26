@@ -156,3 +156,4 @@ table.gps code{font-size:12.5px;white-space:nowrap}
 .ptab{border:0;background:transparent;border-radius:7px;padding:9px 6px;font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;color:var(--ink);cursor:pointer;min-height:40px}
 .ptab.on{background:var(--teal);color:#fff;box-shadow:0 1px 3px #0003}
 .ppane details{margin:6px 0 4px}
+.demolist{max-height:190px;overflow:auto;padding-right:4px}
