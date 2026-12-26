@@ -431,7 +431,10 @@ app.get('/api/v1/conflicts', asyncH(apiKey), asyncH(async (req, res) => {
 
 /* ---------------- static front end ---------------- */
 app.use('/vendor/leaflet', express.static(path.join(path.dirname(require.resolve('leaflet/package.json')), 'dist'), { maxAge: '7d' }));
-app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: PROD ? '1h' : 0 }));
+const VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 8);
+const INDEX = require('fs').readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8').replace(/(\/(?:style\.css|app\.js))/g, `$1?v=${VER}`);
+app.get(['/', '/index.html'], (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(INDEX); });
+app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: PROD ? '7d' : 0, index: false }));
 
 app.use((err, req, res, _next) => {
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
