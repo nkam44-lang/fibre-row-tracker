@@ -111,7 +111,7 @@ async function vLanding() {
   const c = pub.counts;
   return `<section class="hero"><div class="hero-in">
     <div>
-      <p class="kicker">For ministries of works, network operators and CNII field teams</p>
+      <p class="kicker">For ministries of works, network operators and NCC CNII field teams</p>
       <h2>Protect fibre before the first excavator arrives</h2>
       <p class="lead">Check every awarded road against every fibre route on record, alert the cable owner with the right contact, and track vandalism and outages at telecom sites across all 36 states and the FCT.</p>
       <ul class="ticks"><li>Clash check on every road award, measured along the route</li><li>Fibre owner, contact desk and 24-hour NOC for each conflict</li><li>Hotspot map of site vandalism and outages</li></ul>
