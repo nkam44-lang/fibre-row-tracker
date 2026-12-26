@@ -111,6 +111,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
   at TIMESTAMPTZ NOT NULL DEFAULT now(),
   user_id INT, org_id TEXT, action TEXT NOT NULL, detail JSONB
 );
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS route_code TEXT;
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS related_road TEXT;
 INSERT INTO settings (key, value) VALUES ('buffer_m', '50') ON CONFLICT DO NOTHING;
 `;
 

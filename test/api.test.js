@@ -110,7 +110,7 @@ test('field team logs and resolves incidents', async () => {
   const off = await f('POST', '/api/incidents', { lat: 4.8, lon: 7.0, type: 'Cable or fibre theft' });
   assert.equal(off.status, 200);
   const dc = await client('deltacell@demo.example');
-  assert.equal((await dc('POST', '/api/incidents', { site: site.code, type: 'Battery bank theft' })).status, 403);
+  assert.equal((await dc('POST', '/api/incidents', { site: site.code, type: 'Battery bank theft' })).status, 400); // operators: fibre cuts only
 });
 
 test('admin changes the buffer and conflicts recompute', async () => {
@@ -123,4 +123,27 @@ test('admin changes the buffer and conflicts recompute', async () => {
   const fmw = await client('federal.works@demo.example');
   assert.equal((await fmw('PUT', '/api/settings', { buffer_m: 50 })).status, 403);
   await adm('PUT', '/api/settings', { buffer_m: 50 });
+});
+
+test('operators see road works nationwide and report fibre cuts', async () => {
+  const ct = await client('coastline@demo.example');
+  const b = (await ct('GET', '/api/bootstrap')).body;
+  assert.ok(b.roads.length >= 20, 'all roads nationwide');
+  assert.ok(b.roads.every(r => r.analysis.hits.every(h => h.op === 'ct')));
+  assert.ok(b.routes.every(f => f.op === 'ct'));
+  assert.equal(b.sites.length, 0);
+  // A cut 20 m off the Uyo to Itu bypass, on Coastline's Calabar to Uyo route
+  const r = await ct('POST', '/api/incidents', { lat: 5.0742, lon: 7.9182, route: 'CT-F01', type: 'Fibre cut by road works', notes: 'Test cut' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.related_road?.contract_no, 'AKMW-2026-009');
+  assert.equal((await ct('POST', '/api/incidents', { lat: 5, lon: 7.9, type: 'Battery bank theft' })).status, 400);
+  assert.equal((await ct('POST', '/api/incidents', { lat: 5, lon: 7.9, route: 'DC-F01', type: 'Fibre cut, cause unknown' })).status, 400);
+  const mine = (await ct('GET', '/api/bootstrap')).body.incidents;
+  assert.ok(mine.some(i => i.id === r.body.id && i.related_road));
+  assert.ok(mine.every(i => i.op === 'ct'));
+  assert.equal((await ct('PATCH', `/api/incidents/${r.body.id}`, { status: 'Resolved' })).status, 200);
+  const dc = await client('deltacell@demo.example');
+  assert.equal((await dc('PATCH', `/api/incidents/${r.body.id}`, { status: 'Open' })).status, 404);
+  const admin = await client('admin@test.example');
+  assert.ok((await admin('GET', '/api/bootstrap')).body.incidents.some(i => i.id === r.body.id));
 });

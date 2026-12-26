@@ -114,4 +114,18 @@ function fromGeoJSON(geom) {
   return lines.map(l => cleanPts((l || []).map(c => [c?.[1], c?.[0]]))).filter(Boolean);
 }
 
-module.exports = { analyze, lengthM, cleanPts, fromGeoJSON, RANK };
+/** Shortest distance in metres from a [lat, lon] point to a polyline, and the km along the line where it is closest. */
+function pointToLine(pt, pts) {
+  const P = proj(pt[0]), p = P(pt), xy = pts.map(P);
+  let best = Infinity, at = 0, run = 0;
+  for (let i = 0; i < xy.length - 1; i++) {
+    const a = xy[i], b = xy[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+    let t = L2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+    if (d < best) { best = d; at = run + t * L; }
+    run += L;
+  }
+  return { d: best, m: at };
+}
+
+module.exports = { analyze, lengthM, cleanPts, fromGeoJSON, pointToLine, RANK };

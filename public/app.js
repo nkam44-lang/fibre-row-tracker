@@ -17,22 +17,25 @@ const NG = [[4.2, 2.7], [13.9, 14.7]];
 const ROLE = { operator: 'Operator or fibre company', ministry: 'Ministry of works', field: 'Field team', admin: 'Task force' };
 const TABS = {
   overview: { t: 'Overview', r: ['admin'] },
-  conflicts: { t: 'Road and fibre conflicts', r: ['admin', 'ministry', 'operator'] },
+  roadworks: { t: 'Road works nationwide', r: ['operator'] },
+  fibre: { t: 'Fibre routes', r: ['operator'] },
+  cut: { t: 'Report fibre cut', r: ['operator'] },
+  conflicts: { t: 'Road and fibre conflicts', r: ['admin', 'ministry'] },
   newroad: { t: 'New road contract', r: ['admin', 'ministry'] },
-  alerts: { t: 'Alerts', r: ['admin', 'operator'] },
-  fibre: { t: 'Fibre routes', r: ['admin', 'operator'] },
+  alerts: { t: 'Alerts', r: ['admin'] },
+  fibreAll: { t: 'Fibre routes', r: ['admin'] },
   incidents: { t: 'Incident hotspots', r: ['admin', 'field'] },
   report: { t: 'Log incident', r: ['admin', 'field'] },
-  data: { t: 'Data and API', r: ['admin', 'operator', 'ministry'] },
+  data: { t: 'Data and API', r: ['admin', 'ministry'] },
   people: { t: 'People and keys', r: ['admin'] }
 };
-const DEF = { admin: 'overview', ministry: 'conflicts', operator: 'alerts', field: 'incidents' };
+const DEF = { admin: 'overview', ministry: 'conflicts', operator: 'roadworks', field: 'incidents' };
 
 /* ---------- state from the server ---------- */
-let U = null, OPS = {}, MIN = {}, ORGS = [], ITYPES = [], C = {}, ADM = null;
+let U = null, OPS = {}, MIN = {}, ORGS = [], ITYPES = [], FIBRE_TYPES = [], C = {}, ADM = null;
 let S = { buffer: 50, roads: [], routes: [], alerts: [], sites: [], incidents: [] };
 let tab = null, sel = null, busy = false, newKey = null;
-const F = { days: '90', cat: 'all', st: 'all', status: 'all', dots: '1', rst: 'all' };
+const F = { days: '90', cat: 'all', st: 'all', status: 'all', dots: '1', rst: 'all', wst: 'all', wstat: 'live', wmine: '0' };
 const D = { mode: null, pts: [], loc: null, field: null };
 
 async function api(method, url, body) {
@@ -44,7 +47,7 @@ async function api(method, url, body) {
 async function load() {
   try {
     const b = await api('GET', '/api/bootstrap');
-    U = b.user; ORGS = b.orgs; ITYPES = b.itypes; STATES = b.states || []; STATES_N = STATES.map(x => x.name);
+    U = b.user; ORGS = b.orgs; ITYPES = b.itypes; FIBRE_TYPES = b.fibre_types || []; STATES = b.states || []; STATES_N = STATES.map(x => x.name);
     fillStatePicker();
     OPS = {}; MIN = {};
     for (const o of b.orgs) { if (o.kind === 'operator') OPS[o.id] = { ...o, color: o.color || '#475569' }; if (o.kind === 'ministry') MIN[o.id] = o; }
@@ -146,7 +149,7 @@ async function vLanding() {
     <p class="sub">Each account sees only what its work needs. Fibre routes are critical national information infrastructure, so ministries see only the stretches that meet their roads.</p>
     <div class="roles">
       <div class="role"><b>Ministries of works</b><span>Check road awards before work starts and see who owns the fibre in the way.</span></div>
-      <div class="role"><b>Operators and fibre companies</b><span>Keep routes up to date, get alerts, and connect GIS systems through the API.</span></div>
+      <div class="role"><b>Operators and fibre companies</b><span>Log fibre routes, report fibre cuts, and follow road works nationwide.</span></div>
       <div class="role"><b>CNII field teams</b><span>Log site incidents from the field and follow hotspots on the map.</span></div>
       <div class="role"><b>Task force coordinator</b><span>Sees every layer, sets the buffer, and manages people, keys and webhooks.</span></div>
     </div></div></section>
@@ -209,7 +212,7 @@ function vRoad(r) {
   fit(r.pts);
   legend([LG.road, LG.band, LG.x]);
   const ops = [...new Set(c.hits.map(h => h.op))];
-  return `<div class="row"><button class="b s" data-act="back">← All roads</button></div>
+  return `<div class="row"><button class="b s" data-act="back">← ${tab === 'roadworks' ? 'All road works' : 'All roads'}</button></div>
   <h2>${esc(r.name)}</h2>
   <p><span class="rk ${c.risk}">${c.risk}</span>${esc(RTXT[c.risk])}</p>
   <dl><dt>Contract</dt><dd>${esc(r.id)} · ${esc(r.status)}</dd><dt>Ministry</dt><dd>${esc(minName(r.min))}</dd><dt>Contractor</dt><dd>${esc(r.contractor)}<br>${esc(r.cphone)}<br>${esc(r.cemail)}</dd><dt>Route</dt><dd>${esc(r.from)} to ${esc(r.to)}<br>${esc(r.state)} · ${esc(r.lgas)}</dd><dt>Length</dt><dd>${km(c.len)} km, ${r.pts.length} GPS points</dd><dt>Awarded</dt><dd>${nice(r.awarded)} · works start ${nice(r.start)}</dd><dt>Source</dt><dd>${esc(r.src)}</dd></dl>
@@ -291,6 +294,56 @@ function vFibre() {
   <div class="row"><button class="b p" data-act="saveRoute">Save route and recheck roads</button></div></form><div id="fr-res"></div>`;
 }
 
+const WS = { 'In progress': '#c2261d', Mobilising: '#d97706', Awarded: '#2563eb' };
+const wsOrder = { 'In progress': 0, Mobilising: 1, Awarded: 2 };
+function vRoadworks() {
+  if (sel) { const r = roadById(sel); if (r) return vRoad(r); sel = null; }
+  const states = [...new Set(S.roads.map(r => r.state).filter(Boolean))].sort();
+  const live = r => r.status === 'In progress' || r.status === 'Mobilising';
+  const rs = S.roads.filter(r => (F.wst === 'all' || r.state === F.wst) && (F.wstat === 'all' || (F.wstat === 'live' ? live(r) : r.status === F.wstat)) && (F.wmine !== '1' || C[r.id].hits.length))
+    .sort((a, b) => (wsOrder[a.status] ?? 3) - (wsOrder[b.status] ?? 3) || String(a.start).localeCompare(String(b.start)));
+  for (const f of S.routes) drawRoute(f);
+  for (const r of rs) {
+    const pl = L.polyline(r.pts, { color: WS[r.status] || '#64748b', weight: C[r.id].hits.length ? 6 : 4, opacity: .9, dashArray: r.status === 'Awarded' ? '8 6' : null }).addTo(lay);
+    pl.bindTooltip(`${esc(r.name)}<br>${esc(r.status)} · ${esc(r.state)}${C[r.id].hits.length ? '<br>Near your fibre' : ''}`, { sticky: true }); pl.on('click', () => go('roadworks', r.id));
+    drawHits(r, C[r.id]);
+  }
+  if (F.wst !== 'all') fit(rs.flatMap(r => r.pts));
+  legend([`<i style="background:${WS['In progress']}"></i>Works in progress`, `<i style="background:${WS.Mobilising}"></i>Contractor mobilising`, `<i style="background:${WS.Awarded}"></i>Awarded, not started (dashed)`, LG.ops([U.org]), LG.x]);
+  const near = S.roads.filter(r => C[r.id].hits.length), nearLive = near.filter(live);
+  const cnt = st => S.roads.filter(r => r.status === st).length;
+  const sel_ = (id, opts, v) => `<select id="${id}">${opts.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  return `<h2>${nearLive.length ? `${nearLive.length} live road ${nearLive.length === 1 ? 'project runs' : 'projects run'} near your fibre` : 'No live road works near your fibre'}</h2>
+  <p class="muted">Every road contract awarded by the federal and state works bodies, nationwide. Read-only.</p>
+  <div class="kpis"><div class="kpi alert"><b>${cnt('In progress')}</b><span>In progress</span></div><div class="kpi"><b>${cnt('Mobilising')}</b><span>Mobilising</span></div><div class="kpi"><b>${cnt('Awarded')}</b><span>Awarded, not started</span></div><div class="kpi"><b>${near.length}</b><span>Near your fibre</span></div></div>
+  <div class="g2"><div><label for="f-wst">State</label>${sel_('f-wst', [['all', 'All states and the FCT']].concat(states.map(x => [x, x])), F.wst)}</div>
+  <div><label for="f-wstat">Stage</label>${sel_('f-wstat', [['live', 'In progress or mobilising'], ['In progress', 'In progress'], ['Mobilising', 'Mobilising'], ['Awarded', 'Awarded, not started'], ['all', 'All stages']], F.wstat)}</div></div>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="f-wmine" style="width:20px;min-height:20px" ${F.wmine === '1' ? 'checked' : ''}>Only roads near our fibre</label>
+  ${rs.map(r => { const c = C[r.id]; return `<button class="item" data-act="road" data-id="${esc(r.id)}"><b><span class="rk" style="background:${WS[r.status] || '#64748b'}">${esc(r.status)}</span>${esc(r.name)}</b><span>${esc(r.state)} · ${esc(minName(r.min))} · works start ${nice(r.start)}</span><br><span>${esc(r.contractor || 'Contractor not given')}${c.hits.length ? ` · <b style="display:inline;color:${RC[c.risk]}">${esc(RTXT[c.risk])} to your fibre</b>` : ''}</span></button>`; }).join('') || '<p>No road works match.</p>'}`;
+}
+function vCut() {
+  for (const f of S.routes) drawRoute(f);
+  for (const r of S.roads) if (r.status !== 'Awarded') L.polyline(r.pts, { color: WS[r.status] || '#64748b', weight: 3, opacity: .55 }).bindTooltip(`${esc(r.name)}<br>${esc(r.status)}`, { sticky: true }).addTo(lay);
+  for (const i of S.incidents) L.circleMarker([i.lat, i.lon], { radius: 6, color: '#fff', weight: 2, fillColor: i.status === 'Resolved' ? '#64748b' : '#c2261d', fillOpacity: 1 }).bindPopup(`<b>${esc(i.type)}</b><br>${esc(i.site_name)}<br>${esc(i.time)} · ${esc(i.status)}${i.route ? `<br>Route ${esc(i.route)}` : ''}${i.related_road ? `<br>Near road works: ${esc(i.related_road.name)}` : ''}`).addTo(lay);
+  showLoc();
+  legend([LG.ops([U.org]), `<i style="background:${WS['In progress']}"></i>Live road works`, '<i class="dot" style="background:#c2261d"></i>Open fibre cut', '<i class="dot" style="background:#64748b"></i>Resolved fibre cut']);
+  const n = new Date(), nowL = `${dstr(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}`;
+  const open = S.incidents.filter(i => i.status !== 'Resolved');
+  return `<h2>Report a fibre cut</h2>
+  <p class="muted">Tap the map where the cable is cut. The task force sees the report at once, and the tracker checks for road works within 1 km.</p>
+  <form>
+  <div class="row"><button class="b" data-act="pick">Pick the cut location on the map</button><span class="fine" id="in-loc"></span></div>
+  <label for="ct-route">Affected route (optional)</label><select id="ct-route"><option value="">Not sure</option>${S.routes.map(f => `<option value="${esc(f.id)}">${esc(f.id)} · ${esc(f.name)}</option>`).join('')}</select>
+  <div class="g2"><div><label for="ct-type">What happened</label><select id="ct-type">${FIBRE_TYPES.map(t => `<option>${esc(t)}</option>`).join('')}</select></div><div><label for="ct-sev">Severity</label><select id="ct-sev"><option>Critical</option><option selected>Major</option><option>Minor</option></select></div></div>
+  <div class="g2"><div><label for="ct-time">When it was cut</label><input id="ct-time" type="datetime-local" value="${nowL}"></div><div><label for="ct-status">Status</label><select id="ct-status"><option>Open</option><option>In progress</option><option>Resolved</option></select></div></div>
+  <label for="ct-notes">Notes</label><textarea id="ct-notes" style="font-family:inherit;font-size:16px" placeholder="Links down, customers affected, what the patrol saw"></textarea>
+  <div class="row"><button class="b p" data-act="saveCut">Send fibre cut alert</button></div></form><div id="ct-res"></div>
+  <h3>Your fibre cut reports</h3>
+  ${S.incidents.length ? `<p class="fine">${open.length} open of ${S.incidents.length}.</p>` : ''}
+  <table class="stack"><thead><tr><th>When</th><th>Where</th><th>Status</th></tr></thead><tbody>
+  ${S.incidents.slice(0, 30).map(i => `<tr><td>${esc(i.time)}<br><span class="fine">${esc(i.id)}</span></td><td>${esc(i.type)}<br><span class="fine">${esc(i.site_name)}${i.related_road ? ` · near ${esc(i.related_road.name)}` : ''}</span></td><td>${esc(i.status)}${i.status !== 'Resolved' ? `<br><button class="b s" data-act="resolve" data-id="${esc(i.id)}">Mark repaired</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="3">No reports yet.</td></tr>'}
+  </tbody></table>`;
+}
 function countBy(list, k) { const m = {}; for (const i of list) m[i[k]] = (m[i[k]] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]); }
 function bars(rows, col) { const mx = rows.length ? rows[0][1] : 0; return rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><span class="bt"><i style="width:${mx ? Math.max(3, v / mx * 100) : 0}%;background:${col}"></i></span><b>${v}</b></div>`).join(''); }
 const hotCol = n => n >= 15 ? '#7f1d1d' : n >= 9 ? '#c2261d' : n >= 5 ? '#ea580c' : n >= 2 ? '#f59e0b' : '#eab308';
@@ -303,7 +356,7 @@ function drawHot(list, dots) {
     L.circle(ll, { radius: 1600 + 2100 * Math.sqrt(c.n), color: col, fillColor: col, fillOpacity: .38, weight: 1.5 }).bindPopup(`<b>${c.n} incidents near ${esc(Object.keys(c.a).join(', '))}</b><br>${c.o} still open<br><br>${top}`).addTo(lay);
     L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'lbl hc', html: `<span>${c.n}</span>`, iconSize: null }) }).addTo(lay);
   }
-  if (dots) for (const i of list) L.circleMarker([i.lat, i.lon], { radius: 3.5, color: i.cat === 'Vandalism' ? '#7f1d1d' : '#334155', weight: 1, fillOpacity: .85 }).bindPopup(`<b>${esc(i.type)}</b><br>${esc(i.site_name)} (${esc(i.site)}), ${esc(opName(i.op))}<br>${esc(i.time)} · ${esc(i.sev)} · ${esc(i.status)}<br>Logged by ${esc(i.by)}${i.notes ? `<br>“${esc(i.notes)}”` : ''}`).addTo(lay);
+  if (dots) for (const i of list) L.circleMarker([i.lat, i.lon], { radius: 3.5, color: i.cat === 'Vandalism' ? '#7f1d1d' : '#334155', weight: 1, fillOpacity: .85 }).bindPopup(`<b>${esc(i.type)}</b><br>${esc(i.site_name)} (${esc(i.site)}), ${esc(opName(i.op))}<br>${esc(i.time)} · ${esc(i.sev)} · ${esc(i.status)}<br>Logged by ${esc(i.by)}${i.related_road ? `<br>Near road works: ${esc(i.related_road.name)}, ${esc(i.related_road.contractor)}` : ''}${i.notes ? `<br>“${esc(i.notes)}”` : ''}`).addTo(lay);
 }
 function filtInc() { const d = +F.days; return S.incidents.filter(i => (!d || inDays(i, d)) && (F.cat === 'all' || i.cat === F.cat) && (F.st === 'all' || i.state === F.st) && (F.status === 'all' || (F.status === 'open' ? i.status !== 'Resolved' : i.status === 'Resolved'))); }
 function vIncidents() {
@@ -489,7 +542,7 @@ function renderTop() {
   $('#tabs').innerHTML = U ? Object.entries(TABS).filter(([, v]) => v.r.includes(U.role)).map(([k, v]) => `<button data-act="tab" data-id="${k}"${k === tab ? ' aria-current="page"' : ''}>${v.t}${k === 'alerts' && pend ? `<span class="n">${pend}</span>` : ''}</button>`).join('') : '';
   document.documentElement.style.setProperty('--hh', $('#hdr').offsetHeight + 'px');
 }
-const VIEWS = { overview: vOverview, conflicts: vConflicts, newroad: vNewRoad, alerts: vAlerts, fibre: vFibre, incidents: vIncidents, report: vReport, data: vData, people: vPeople };
+const VIEWS = { overview: vOverview, conflicts: vConflicts, newroad: vNewRoad, alerts: vAlerts, fibre: vFibre, fibreAll: vFibre, roadworks: vRoadworks, cut: vCut, incidents: vIncidents, report: vReport, data: vData, people: vPeople };
 let workShown = false;
 async function render() {
   renderTop(); lay.clearLayers();
@@ -531,8 +584,8 @@ document.addEventListener('click', e => {
   if (a === 'tosignin') { $('#li-email')?.focus(); $('#login')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (a === 'logout') act(async () => { await api('POST', '/api/auth/logout'); U = null; ADM = null; await go(null); });
   else if (a === 'tab') go(id);
-  else if (a === 'road') go('conflicts', id);
-  else if (a === 'back') go('conflicts');
+  else if (a === 'road') go(TABS.conflicts.r.includes(U.role) ? 'conflicts' : 'roadworks', id);
+  else if (a === 'back') go(tab);
   else if (a === 'route') { sel = id; render(); }
   else if (a === 'zoom') { const r = roadById(id); if (r) fit(r.pts); }
   else if (a === 'copy') { const r = roadById(id); if (r) copy(noticeText(r, C[r.id])); }
@@ -569,6 +622,17 @@ document.addEventListener('click', e => {
       D.loc = null; await load(); await render(); $('#in-res').innerHTML = `<p class="ok-msg">Logged ${esc(out.id)}. It now counts in the hotspot map.</p>`;
     } catch (err) { res.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   });
+  else if (a === 'saveCut') act(async () => {
+    const res = $('#ct-res');
+    if (!D.loc) { res.innerHTML = '<p class="err">Pick the cut location on the map first.</p>'; return; }
+    const t = val('ct-time');
+    try {
+      const out = await api('POST', '/api/incidents', { lat: D.loc[0], lon: D.loc[1], route: val('ct-route'), type: val('ct-type'), sev: val('ct-sev'), status: val('ct-status'), time: t ? new Date(t).toISOString() : undefined, notes: val('ct-notes') });
+      D.loc = null; await load(); await render();
+      const rr = out.related_road;
+      $('#ct-res').innerHTML = `<p class="ok-msg">Sent ${esc(out.id)} to the task force.${rr ? ` It is ${esc(rr.distance_m)} m from road works: ${esc(rr.name)} (${esc(rr.status)}), contractor ${esc(rr.contractor)}, ${esc(rr.phone)}.` : ' No road works within 1 km.'}</p>`;
+    } catch (err) { res.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  });
   else if (a === 'resolve') act(async () => { await api('PATCH', `/api/incidents/${encodeURIComponent(id)}`, { status: 'Resolved' }); await load(); await render(); toast(`${id} marked resolved`); });
   else if (a === 'addUser') act(async () => { try { await api('POST', '/api/admin/users', { name: val('pu-name'), email: val('pu-email'), org: val('pu-org'), password: $('#pu-pw').value }); await load(); await render(); toast('Person added. Give them their first password by a safe route.'); } catch (err) { $('#pu-res').innerHTML = `<p class="err">${esc(err.message)}</p>`; } });
   else if (a === 'uactive') act(async () => { await api('POST', `/api/admin/users/${id}/active`, { active: b.dataset.on === '1' }); await load(); await render(); });
@@ -581,6 +645,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'buf') act(async () => { const out = await api('PUT', '/api/settings', { buffer_m: +t.value }); await load(); await render(); if (out.alerts_created) toast(`${out.alerts_created} new alerts raised at the wider buffer`); });
   else if (t.id === 'zoomstate') zoomState(t.value);
+  else if (t.id === 'f-wmine') { F.wmine = t.checked ? '1' : '0'; render(); }
   else if (t.id === 'f-dots') { F.dots = t.checked ? '1' : '0'; render(); }
   else if (t.id && t.id.startsWith('f-')) { F[t.id.slice(2)] = t.value; render(); }
   else if (t.id === 'in-site') { const s = S.sites.find(x => x.code === t.value); D.loc = s ? [s.lat, s.lon] : null; showLoc(); if (s) map.setView(D.loc, 13); }

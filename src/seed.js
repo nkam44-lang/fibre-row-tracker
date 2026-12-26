@@ -26,6 +26,9 @@ const SAMPLE_ORGS = [
 const DEMO_USERS = [
   ['deltacell@demo.example', 'Deltacell right-of-way desk', 'operator', 'dc'],
   ['rivlink@demo.example', 'Rivlink wayleave desk', 'operator', 'rl'],
+  ['equinet@demo.example', 'Equinet network protection unit', 'operator', 'eq'],
+  ['coastline@demo.example', 'Coastline transmission planning desk', 'operator', 'ct'],
+  ['bightway@demo.example', 'Bightway route records office', 'operator', 'bw'],
   ['federal.works@demo.example', 'Federal works, zonal office', 'ministry', 'fmw'],
   ['rivers.works@demo.example', 'Rivers works, contracts unit', 'ministry', 'rvmw'],
   ['delta.works@demo.example', 'Delta works, contracts unit', 'ministry', 'dtmw'],
@@ -49,7 +52,8 @@ const CITIES = [
   ['Calabar', 'Cross River', 'Calabar Municipal', 4.96, 8.33, 3, 2], ['Ikom', 'Cross River', 'Ikom', 5.96, 8.71, 1, 1], ['Ogoja', 'Cross River', 'Ogoja', 6.66, 8.8, 1, 1]
 ];
 const SC = { Rivers: 'RV', Bayelsa: 'BY', Delta: 'DT', Edo: 'ED', 'Akwa Ibom': 'AK', 'Cross River': 'CR' };
-const ITYPES = [['Cable or fibre theft', 'Vandalism', 14], ['Battery bank theft', 'Vandalism', 16], ['Diesel siphoning', 'Vandalism', 12], ['Generator vandalised', 'Vandalism', 9], ['Fibre cut by road works', 'Outage', 8], ['Grid power failure', 'Outage', 14], ['Site access blocked', 'Outage', 7], ['Flooding at site', 'Outage', 5], ['Equipment fault', 'Outage', 6]];
+const ITYPES = [['Cable or fibre theft', 'Vandalism', 14], ['Battery bank theft', 'Vandalism', 16], ['Diesel siphoning', 'Vandalism', 12], ['Generator vandalised', 'Vandalism', 9], ['Fibre cut by road works', 'Outage', 8], ['Grid power failure', 'Outage', 14], ['Site access blocked', 'Outage', 7], ['Flooding at site', 'Outage', 5], ['Equipment fault', 'Outage', 6], ['Fibre cut, cause unknown', 'Outage', 0]];
+const FIBRE_TYPES = ['Fibre cut by road works', 'Cable or fibre theft', 'Fibre cut, cause unknown'];
 
 function mb(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const off = (pts, a, b) => pts.map(([la, lo]) => [+(la + a).toFixed(6), +(lo + b).toFixed(6)]);
@@ -156,4 +160,20 @@ async function seedSample() {
   finally { client.release(); }
 }
 
-module.exports = { ensureBase, seedSample, ITYPES, DEMO_USERS, CON, mb };
+/** Adds any demo account that is missing, for databases seeded before it existed. */
+async function ensureDemoUsers() {
+  const pw = process.env.DEMO_PASSWORD || '';
+  if (pw.length < 10) return;
+  const orgs = new Set((await q(`SELECT id FROM orgs`)).rows.map(r => r.id));
+  let hash = null;
+  for (const [email, name, role, org] of DEMO_USERS) {
+    if (!orgs.has(org)) continue;
+    const ex = await q(`SELECT 1 FROM users WHERE email=$1`, [email]);
+    if (ex.rowCount) continue;
+    hash = hash || await bcrypt.hash(pw, 12);
+    await q(`INSERT INTO users (email,name,role,org_id,password_hash) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (email) DO NOTHING`, [email, name, role, org, hash]);
+    console.log(`Demo account added: ${email}`);
+  }
+}
+
+module.exports = { ensureBase, seedSample, ensureDemoUsers, ITYPES, FIBRE_TYPES, DEMO_USERS, CON, mb };

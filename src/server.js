@@ -5,8 +5,8 @@ const express = require('express');
 const helmet = require('helmet');
 const bcrypt = require('bcryptjs');
 const { q, migrate, pool } = require('./db');
-const { analyze, cleanPts, fromGeoJSON, lengthM, RANK } = require('./geo');
-const { ensureBase, seedSample, ITYPES, DEMO_USERS, CON, mb } = require('./seed');
+const { analyze, cleanPts, fromGeoJSON, lengthM, pointToLine, RANK } = require('./geo');
+const { ensureBase, seedSample, ensureDemoUsers, ITYPES, FIBRE_TYPES, DEMO_USERS, CON, mb } = require('./seed');
 const { STATES, ensureMinistries, seedNational } = require('./national');
 
 const PROD = process.env.NODE_ENV === 'production';
@@ -147,7 +147,7 @@ async function sendWebhook({ id, road, op, analysis }) {
 function roadVisible(user, road, a) {
   if (user.role === 'admin') return true;
   if (user.role === 'ministry') return road.ministry_id === user.org_id;
-  if (user.role === 'operator') return a.hits.some(h => h.op === user.org_id);
+  if (user.role === 'operator') return true; // road works nationwide, read-only
   return false;
 }
 function filterAnalysis(user, a) {
@@ -199,14 +199,16 @@ app.get('/api/bootstrap', need(), asyncH(async (req, res) => {
   alerts = alerts.filter(a => u.role === 'admin' || (u.role === 'operator' && a.org_id === u.org_id) || (u.role === 'ministry' && a.ministry_id === u.org_id))
     .map(a => ({ id: a.id, road: roadNo.get(a.road_id), op: a.org_id, created: toDay(a.created_at), status: a.status, survey: a.survey_on ? toDay(a.survey_on) : null, webhook: a.webhook_status }));
   let sites = [], incidents = [];
+  const incOut = i => ({ id: i.ref || `INC-${i.id}`, dbid: i.id, site: i.site_code || 'Off-site', site_name: i.site_name, area: i.area, state: i.state, op: i.org_id, lat: i.lat, lon: i.lon, type: i.type, cat: i.category, sev: i.severity, status: i.status, at: i.occurred_at, by: i.reporter_label, notes: i.notes || '', route: i.route_code, related_road: (() => { try { return i.related_road ? JSON.parse(i.related_road) : null; } catch (e) { return null; } })(), mine: i.reported_by === u.id });
   if (u.role === 'field' || u.role === 'admin') {
     sites = (await q(`SELECT id,code,name,area,state,lga,lat,lon,org_id,kind FROM sites ORDER BY state,name`)).rows;
-    incidents = (await q(`SELECT i.*, s.code site_code FROM incidents i LEFT JOIN sites s ON s.id=i.site_id WHERE occurred_at > now() - interval '400 days' ORDER BY occurred_at DESC LIMIT 5000`)).rows
-      .map(i => ({ id: i.ref || `INC-${i.id}`, dbid: i.id, site: i.site_code || 'Off-site', site_name: i.site_name, area: i.area, state: i.state, op: i.org_id, lat: i.lat, lon: i.lon, type: i.type, cat: i.category, sev: i.severity, status: i.status, at: i.occurred_at, by: i.reporter_label, notes: i.notes || '', mine: i.reported_by === u.id }));
+    incidents = (await q(`SELECT i.*, s.code site_code FROM incidents i LEFT JOIN sites s ON s.id=i.site_id WHERE occurred_at > now() - interval '400 days' ORDER BY occurred_at DESC LIMIT 5000`)).rows.map(incOut);
+  } else if (u.role === 'operator') {
+    incidents = (await q(`SELECT i.*, s.code site_code FROM incidents i LEFT JOIN sites s ON s.id=i.site_id WHERE i.org_id=$1 AND i.type = ANY($2) AND occurred_at > now() - interval '400 days' ORDER BY occurred_at DESC LIMIT 500`, [u.org_id, FIBRE_TYPES])).rows.map(incOut);
   }
   res.json({
     user: { id: u.id, email: u.email, name: u.name, role: u.role, org: u.org_id, org_name: u.org_name, org_state: u.org_state },
-    buffer: E.B, states: STATES.map(([name, code, capital, lat, lon, zoom]) => ({ name, code, capital, lat, lon, zoom })), orgs, roads, routes: routes.map(routeOut), alerts, sites, incidents, itypes: ITYPES.map(t => [t[0], t[1]])
+    buffer: E.B, states: STATES.map(([name, code, capital, lat, lon, zoom]) => ({ name, code, capital, lat, lon, zoom })), orgs, roads, routes: routes.map(routeOut), alerts, sites, incidents, itypes: ITYPES.map(t => [t[0], t[1]]), fibre_types: FIBRE_TYPES
   });
 }));
 
@@ -292,30 +294,50 @@ app.post('/api/alerts/:id/survey', need('operator', 'admin'), asyncH(async (req,
 }));
 
 /* ---------------- incidents ---------------- */
-app.post('/api/incidents', need('field', 'admin'), asyncH(async (req, res) => {
-  const b = req.body || {}, t = ITYPES.find(x => x[0] === b.type);
+async function saveIncident(user, b) {
+  const t = ITYPES.find(x => x[0] === b.type);
   if (!t) throw bad('Choose what happened.');
+  const isOp = user.role === 'operator';
+  if (isOp && !FIBRE_TYPES.includes(t[0])) throw bad('Operators can report fibre cuts and cable theft only.');
   let site = null;
-  if (b.site) site = (await q(`SELECT * FROM sites WHERE code=$1`, [str(b.site, 40)])).rows[0];
+  if (b.site && !isOp) site = (await q(`SELECT * FROM sites WHERE code=$1`, [str(b.site, 40)])).rows[0];
   let lat = Number(b.lat), lon = Number(b.lon);
   if (site) { lat = site.lat; lon = site.lon; }
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw bad('Pick a site, or a point on the map.');
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw bad(isOp ? 'Pick the cut location on the map.' : 'Pick a site, or a point on the map.');
+  let route = null;
+  if (isOp && b.route) {
+    route = (await q(`SELECT code FROM fibre_routes WHERE code=$1 AND org_id=$2`, [str(b.route, 60), user.org_id])).rows[0]?.code || null;
+    if (!route) throw bad('That route is not one of yours.');
+  }
   const near = site || (await q(`SELECT * FROM sites ORDER BY (lat-$1)^2+(lon-$2)^2 LIMIT 1`, [lat, lon])).rows[0];
   const when = b.time ? new Date(b.time) : new Date();
   if (isNaN(when) || when > new Date(Date.now() + 3600e3)) throw bad('The time looks wrong.');
   const sev = ['Critical', 'Major', 'Minor'].includes(b.sev) ? b.sev : 'Major';
   const status = ['Open', 'In progress', 'Resolved'].includes(b.status) ? b.status : 'Open';
-  const r = await q(`INSERT INTO incidents (site_id,site_name,area,state,org_id,lat,lon,type,category,severity,status,occurred_at,notes,reported_by,reporter_label)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-  [site?.id || null, site ? site.name : near ? `Near ${near.name}` : 'Off-site', near?.area || null, near?.state || null, site?.org_id || near?.org_id || null, lat, lon, t[0], t[1], sev, status, when, str(b.notes, 1000), req.user.id, req.user.name]);
+  // Road works within 1 km of a fibre cut are a likely cause: record the nearest one.
+  let related = null;
+  if (FIBRE_TYPES.includes(t[0])) {
+    const E = await engine();
+    let best = null;
+    for (const r of E.roads) { const d = pointToLine([lat, lon], r.pts); if (d.d <= 1000 && (!best || d.d < best.d)) best = { ...d, r }; }
+    if (best) related = { contract_no: best.r.contract_no, name: best.r.name, contractor: best.r.contractor_name, phone: best.r.contractor_phone, email: best.r.contractor_email, ministry: best.r.ministry_id, distance_m: Math.round(best.d), km: +(best.m / 1000).toFixed(2), status: best.r.status };
+  }
+  const label = isOp ? `Fibre cut near ${near ? near.area : 'unknown area'}` : site ? site.name : near ? `Near ${near.name}` : 'Off-site';
+  const r = await q(`INSERT INTO incidents (site_id,site_name,area,state,org_id,lat,lon,type,category,severity,status,occurred_at,notes,reported_by,reporter_label,route_code,related_road)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+  [site?.id || null, label, near?.area || null, near?.state || null, isOp ? user.org_id : (site?.org_id || near?.org_id || null), lat, lon, t[0], t[1], sev, status, when, str(b.notes, 1000), user.id, user.name, route, related ? JSON.stringify(related) : null]);
   const ref = `INC-${5000 + r.rows[0].id}`;
   await q(`UPDATE incidents SET ref=$2 WHERE id=$1`, [r.rows[0].id, ref]);
-  await audit(req.user, 'incident.create', { ref }); res.json({ id: ref });
-}));
-app.patch('/api/incidents/:ref', need('field', 'admin'), asyncH(async (req, res) => {
+  await audit(user, 'incident.create', { ref });
+  return { id: ref, related_road: related };
+}
+app.post('/api/incidents', need('field', 'admin', 'operator'), asyncH(async (req, res) => res.json(await saveIncident(req.user, req.body || {}))));
+app.patch('/api/incidents/:ref', need('field', 'admin', 'operator'), asyncH(async (req, res) => {
   const status = req.body?.status;
   if (!['Open', 'In progress', 'Resolved'].includes(status)) throw bad('Unknown status.');
-  const r = await q(`UPDATE incidents SET status=$2 WHERE ref=$1`, [str(req.params.ref, 40), status]);
+  const r = req.user.role === 'operator'
+    ? await q(`UPDATE incidents SET status=$2 WHERE ref=$1 AND org_id=$3 AND type = ANY($4)`, [str(req.params.ref, 40), status, req.user.org_id, FIBRE_TYPES])
+    : await q(`UPDATE incidents SET status=$2 WHERE ref=$1`, [str(req.params.ref, 40), status]);
   if (!r.rowCount) throw new HttpError(404, 'Incident not found.');
   await audit(req.user, 'incident.status', { ref: req.params.ref, status }); res.json({ ok: true });
 }));
@@ -421,6 +443,17 @@ app.post('/api/v1/road-contracts', asyncH(apiKey), asyncH(async (req, res) => {
   }
   res.status(201).json({ results });
 }));
+app.post('/api/v1/fibre-cuts', asyncH(apiKey), asyncH(async (req, res) => {
+  if (req.user.role !== 'operator') throw new HttpError(403, 'Only operator keys can report fibre cuts.');
+  const list = Array.isArray(req.body) ? req.body : [req.body || {}];
+  if (list.length > 100) throw bad('Send at most 100 reports per request.');
+  const results = [];
+  for (const c of list) {
+    try { results.push(await saveIncident(req.user, { type: c.type || 'Fibre cut, cause unknown', lat: c.lat, lon: c.lon, route: c.route_id, sev: c.severity, status: c.status, time: c.occurred_at, notes: c.notes })); }
+    catch (e) { results.push({ error: e.message }); }
+  }
+  res.status(201).json({ results });
+}));
 app.get('/api/v1/conflicts', asyncH(apiKey), asyncH(async (req, res) => {
   if (req.user.role !== 'operator') throw new HttpError(403, 'Only operator keys can read conflicts.');
   const E = await engine();
@@ -451,6 +484,7 @@ async function start() {
   await ensureMinistries();
   if (SAMPLE) {
     const a = await seedSample(), b = await seedNational(CON, ITYPES, mb);
+    await ensureDemoUsers();
     if (a || b) { bump(); await syncAlerts(); }
   }
   return app.listen(PORT, () => console.log(`Fibre right-of-way tracker listening on ${PORT}`));

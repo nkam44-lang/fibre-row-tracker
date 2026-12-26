@@ -3,7 +3,7 @@
 A web application that stops road construction from cutting fibre optic cables, and tracks vandalism and outages at telecom sites, across all 36 states of Nigeria and the FCT.
 
 - **Ministries of works** (the federal ministry, each of the 36 state ministries and the FCT Administration) enter an awarded road contract with its route GPS points, address and contractor. The app checks the route against every fibre route on record and shows who owns any fibre in the way, with their contact desk and 24-hour NOC.
-- **Mobile network operators and fibre companies** keep their fibre right-of-way routes up to date, by hand, by file upload or through the API. They get an alert, in the app and by signed webhook, whenever an awarded road crosses or runs close to their fibre, and can acknowledge it and book a joint site survey.
+- **Mobile network operators and fibre companies** see three windows only: **Road works nationwide** (every awarded road contract, read-only, with the ones near their fibre marked), **Fibre routes** (log new routes by hand, by file upload or through the API) and **Report fibre cut** (send a fibre-cut alert to the task force; the tracker names any road works within 1 km as a likely cause). They also get a signed webhook when an awarded road crosses or runs close to their fibre.
 - **Field teams** log vandalism and outages at telecom sites and see hotspots on the map.
 - **The task force administrator** sees everything, sets the conflict buffer, manages people, organisations, API keys and webhooks.
 
@@ -35,6 +35,7 @@ The administrator creates an API key for each organisation under **People and ke
 - `POST /api/v1/fibre-routes` (operator key): GeoJSON `Feature` or `FeatureCollection` of `LineString`s. `properties.route_id` updates an existing route with that code.
 - `POST /api/v1/road-contracts` (ministry key): one contract or an array. `route` is a GeoJSON `LineString`. The reply carries the risk and every conflict found.
 - `GET /api/v1/conflicts` (operator key): every road that affects the operator's fibre.
+- `POST /api/v1/fibre-cuts` (operator key): one report or an array, each with `lat`, `lon`, optional `route_id`, `type`, `severity`, `occurred_at` and `notes`. The reply names any road works within 1 km.
 - Webhook: for each new alert the app posts `conflict.created` to the operator's HTTPS address, with header `X-Row-Signature: sha256=<HMAC-SHA256 of the body>` using the secret shown when the webhook was set.
 
 GeoJSON coordinates are `[longitude, latitude]`. Everywhere else in the app, points are `latitude, longitude`.
