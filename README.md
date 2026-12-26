@@ -35,6 +35,7 @@ The administrator creates an API key for each organisation under **People and ke
 - `POST /api/v1/fibre-routes` (operator key): GeoJSON `Feature` or `FeatureCollection` of `LineString`s. `properties.route_id` updates an existing route with that code.
 - `POST /api/v1/road-contracts` (ministry key): one contract or an array. `route` is a GeoJSON `LineString`. The reply carries the risk and every conflict found.
 - `GET /api/v1/conflicts` (operator key): every road that affects the operator's fibre.
+- Every conflict in these answers and in webhooks carries GPS points: `crossings` (km, lat, lon) and `buffer_stretches` (from and to km, start and end lat and lon). In the app, each road shows the same points, the conflict notice lists them, and the conflicts list has a CSV download.
 - `POST /api/v1/fibre-cuts` (operator key): one report or an array, each with `lat`, `lon`, optional `route_id`, `type`, `severity`, `occurred_at` and `notes`. The reply names any road works within 1 km.
 - Webhook: for each new alert the app posts `conflict.created` to the operator's HTTPS address, with header `X-Row-Signature: sha256=<HMAC-SHA256 of the body>` using the secret shown when the webhook was set.
 

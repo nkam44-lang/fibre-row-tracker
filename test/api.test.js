@@ -94,6 +94,11 @@ test('machine API with keys', async () => {
   assert.equal(r2.body.results[0].conflicts[0].operator, 'Coastline Telecom');
   const r3 = await call('GET', '/api/v1/conflicts', null, { Authorization: `Bearer ${k}` });
   assert.ok(r3.body.conflicts.some(c => c.contract_no === 'AKMW-2026-015'));
+  const gc = r3.body.conflicts.find(c => c.contract_no === 'AKMW-2026-015');
+  const gr = (gc.routes || gc.fibre)[0];
+  assert.ok(gr.crossings.length || gr.buffer_stretches.length);
+  const gp = gr.crossings[0] || gr.buffer_stretches[0].start;
+  assert.ok(gp.lat > 4 && gp.lat < 5.5 && gp.lon > 8 && gp.lon < 9);
   assert.equal((await call('POST', '/api/v1/road-contracts', {}, { Authorization: `Bearer ${k}` })).status, 403);
   assert.equal((await call('GET', '/api/v1/conflicts', null, { Authorization: 'Bearer nope' })).status, 401);
 });

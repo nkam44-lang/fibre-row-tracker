@@ -145,3 +145,7 @@ pre{background:var(--soft);padding:10px 12px;border-radius:8px;font-size:12.5px;
 .picker{background:var(--bg);border-radius:8px;box-shadow:0 1px 5px #0004;padding:4px}
 .picker select{min-height:36px;font-size:14px;padding:4px 8px;width:auto;max-width:200px;border:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+table.gps{font-size:13px;margin:6px 0 8px}
+table.gps th,table.gps td{padding:4px 6px}
+table.gps code{font-size:12.5px;white-space:nowrap}

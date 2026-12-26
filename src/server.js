@@ -132,7 +132,7 @@ async function sendWebhook({ id, road, op, analysis }) {
   const body = JSON.stringify({
     event: 'conflict.created', alert_id: id, risk: hits[0]?.risk, buffer_m: cache?.B,
     road: { contract_no: road.contract_no, name: road.name, state: road.state, works_start: road.start_on, contractor: { name: road.contractor_name, phone: road.contractor_phone, email: road.contractor_email } },
-    fibre: hits.map(h => ({ route_id: h.rid, crossings_km: h.xs.map(x => +(x.m / 1000).toFixed(2)), crossing_points: h.xs.map(x => x.ll), inside_buffer_m: h.inB, closest_m: h.minD }))
+    fibre: hits.map(h => ({ route_id: h.rid, crossings_km: h.xs.map(x => +(x.m / 1000).toFixed(2)), crossing_points: h.xs.map(x => x.ll), inside_buffer_m: h.inB, closest_m: h.minD, ...conflictPoints(h) }))
   });
   const sig = o.webhook_secret ? crypto.createHmac('sha256', o.webhook_secret).update(body).digest('hex') : '';
   let status;
@@ -162,6 +162,12 @@ const roadOut = (r, a) => ({
 });
 const routeOut = f => ({ id: f.code, op: f.org_id, name: f.name, type: f.cable_type, depth: f.depth_m, pts: f.pts, src: f.source, updated: toDay(f.updated_at) });
 function toDay(d) { const x = new Date(d); return isNaN(x) ? null : `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+
+/* GPS points of a conflict, for APIs and webhooks: [lat, lon] */
+const conflictPoints = h => ({
+  crossings: h.xs.map(x => ({ km: +(x.m / 1000).toFixed(2), lat: x.ll[0], lon: x.ll[1] })),
+  buffer_stretches: h.st.map((st, i) => ({ from_km: +((h.sk?.[i]?.[0] ?? 0) / 1000).toFixed(2), to_km: +((h.sk?.[i]?.[1] ?? 0) / 1000).toFixed(2), start: { lat: st[0][0], lon: st[0][1] }, end: { lat: st[st.length - 1][0], lon: st[st.length - 1][1] } }))
+});
 
 /* ---------------- routes: auth ---------------- */
 app.get('/health', asyncH(async (_req, res) => { await q('SELECT 1'); res.json({ ok: true }); }));
@@ -438,7 +444,7 @@ app.post('/api/v1/road-contracts', asyncH(apiKey), asyncH(async (req, res) => {
     const pts = lines.length ? lines.flat() : c.pts;
     try {
       const out = await saveRoad(req.user, { contract_no: c.contract_no, name: c.name, state: c.state, lgas: c.lgas, from: c.from, to: c.to, contractor: c.contractor?.name, cphone: c.contractor?.phone, cemail: c.contractor?.email, awarded: c.awarded_on, start: c.works_start, status: c.status, pts }, 'Ministry API');
-      results.push({ contract_no: out.id, risk: out.analysis.risk, buffer_m: E0.B, conflicts: [...new Set(out.analysis.hits.map(h => h.op))].map(op => ({ operator: names.get(op) || op, routes: out.analysis.hits.filter(h => h.op === op).map(h => ({ route_id: h.rid, risk: h.risk, crossings_km: h.xs.map(x => +(x.m / 1000).toFixed(2)), inside_buffer_m: h.inB, closest_m: h.minD })) })) });
+      results.push({ contract_no: out.id, risk: out.analysis.risk, buffer_m: E0.B, conflicts: [...new Set(out.analysis.hits.map(h => h.op))].map(op => ({ operator: names.get(op) || op, routes: out.analysis.hits.filter(h => h.op === op).map(h => ({ route_id: h.rid, risk: h.risk, crossings_km: h.xs.map(x => +(x.m / 1000).toFixed(2)), inside_buffer_m: h.inB, closest_m: h.minD, ...conflictPoints(h) })) })) });
     } catch (e) { results.push({ contract_no: c.contract_no || null, error: e.message }); }
   }
   res.status(201).json({ results });
@@ -460,7 +466,7 @@ app.get('/api/v1/conflicts', asyncH(apiKey), asyncH(async (req, res) => {
   const out = E.roads.map(r => ({ r, a: filterAnalysis(req.user, E.A.get(r.id)) })).filter(x => x.a.hits.length).map(({ r, a }) => ({
     contract_no: r.contract_no, name: r.name, risk: a.risk, works_start: r.start_on ? toDay(r.start_on) : null,
     contractor: { name: r.contractor_name, phone: r.contractor_phone, email: r.contractor_email },
-    fibre: a.hits.map(h => ({ route_id: h.rid, risk: h.risk, crossings_km: h.xs.map(x => +(x.m / 1000).toFixed(2)), inside_buffer_m: h.inB, closest_m: h.minD }))
+    fibre: a.hits.map(h => ({ route_id: h.rid, risk: h.risk, crossings_km: h.xs.map(x => +(x.m / 1000).toFixed(2)), inside_buffer_m: h.inB, closest_m: h.minD, ...conflictPoints(h) }))
   }));
   res.json({ buffer_m: E.B, conflicts: out });
 }));

@@ -9,6 +9,20 @@ const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return 
 const parseD = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); const t = String(s).slice(11, 16).split(':').map(Number); return new Date(y, (m || 1) - 1, d || 1, t[0] || 0, t[1] || 0); };
 const nice = s => s ? parseD(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'not set';
 const km = m => (m / 1000).toFixed(1);
+const ll6 = p => `${(+p[0]).toFixed(6)}, ${(+p[1]).toFixed(6)}`;
+/* GPS points of one conflict: crossings, then each stretch inside the buffer */
+function gpsRows(h) {
+  const rows = h.xs.map((x, i) => ({ what: `Crossing ${h.xs.length > 1 ? i + 1 : ''}`.trim(), km: km(x.m), gps: ll6(x.ll) }));
+  h.st.forEach((st, i) => { if (!st.length) return; const k = h.sk?.[i] || [h.first || 0, h.first || 0];
+    rows.push({ what: `Buffer stretch ${h.st.length > 1 ? i + 1 : ''} starts`.replace('  ', ' '), km: km(k[0]), gps: ll6(st[0]) });
+    rows.push({ what: `Buffer stretch ${h.st.length > 1 ? i + 1 : ''} ends`.replace('  ', ' '), km: km(k[1]), gps: ll6(st[st.length - 1]) }); });
+  return rows;
+}
+function gpsTable(h) {
+  const rows = gpsRows(h);
+  if (!rows.length) return '';
+  return `<table class="gps"><thead><tr><th>Point</th><th>Km</th><th>GPS (lat, lon)</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.what)}</td><td>${esc(r.km)}</td><td><code>${esc(r.gps)}</code></td></tr>`).join('')}</tbody></table>`;
+}
 const RK = { High: 3, Medium: 2, Watch: 1, Clear: 0 };
 const RC = { High: '#c2261d', Medium: '#d97706', Watch: '#64748b', Clear: '#0b5d63' };
 const RTXT = { High: 'High risk', Medium: 'Medium risk', Watch: 'Watch zone', Clear: 'No fibre in the way' };
@@ -83,7 +97,7 @@ function drawRoad(r, c, opts = {}) {
 function drawHits(r, c, layer) {
   for (const h of c.hits) {
     for (const s of h.st) if (s.length > 1) L.polyline(s, { color: RC[h.risk], weight: 14, opacity: .3, interactive: false }).addTo(layer || lay);
-    for (const x of h.xs) L.marker(x.ll, { icon: L.divIcon({ className: 'xm', html: '<span></span>', iconSize: null }) }).bindPopup(`<b>Fibre crossing at km ${km(x.m)}</b><br>${esc(r.name)}<br><br>Fibre owner:<br>${opCard(h.op)}<br><span class="muted">${esc(h.rname)}, ${esc(h.type)}${h.depth ? `, about ${esc(h.depth)} m deep` : ''}</span>`).addTo(layer || lay);
+    for (const x of h.xs) L.marker(x.ll, { icon: L.divIcon({ className: 'xm', html: '<span></span>', iconSize: null }) }).bindPopup(`<b>Fibre crossing at km ${km(x.m)}</b><br>GPS ${esc(ll6(x.ll))}<br>${esc(r.name)}<br><br>Fibre owner:<br>${opCard(h.op)}<br><span class="muted">${esc(h.rname)}, ${esc(h.type)}${h.depth ? `, about ${esc(h.depth)} m deep` : ''}</span>`).addTo(layer || lay);
   }
 }
 function drawRoute(f, opts = {}) {
@@ -196,12 +210,13 @@ function vConflicts() {
   ${U.role === 'admin' ? `<label for="buf">Conflict buffer: <span id="bufv">${S.buffer} m</span> either side of the fibre</label><input type="range" id="buf" min="10" max="200" step="10" value="${S.buffer}">` : `<p class="muted">Checked with a ${S.buffer} m buffer either side of the fibre, set by the task force.</p>`}
   ${states.length > 1 ? `<label for="f-rst">State</label><select id="f-rst"><option value="all">All states (${S.roads.length} roads)</option>${states.map(x => `<option value="${esc(x)}"${x === F.rst ? ' selected' : ''}>${esc(x)} (${S.roads.filter(r => r.state === x).length})</option>`).join('')}</select>` : ''}
   <p class="fine">High: the road crosses the fibre, or runs inside the buffer for 500 m or more. Medium: inside the buffer for a shorter stretch. Watch: within twice the buffer.</p>
+  ${rs.some(r => C[r.id].hits.some(h => h.xs.length || h.inB)) ? '<div class="row"><button class="b s" data-act="gpscsv">Download conflict GPS points (CSV)</button></div>' : ''}
   ${rs.length ? rs.map(roadItem).join('') : '<p>No awarded road comes near your fibre right now.</p>'}
   ${U.role === 'ministry' ? '<div class="row"><button class="b p" data-act="tab" data-id="newroad">Check a new road contract</button></div>' : ''}`;
 }
 function noticeText(r, c) {
   return [`CONFLICT NOTICE`, `Road: ${r.name} (${r.id})`, `Awarding ministry: ${minName(r.min)}`, `Contractor: ${r.contractor || 'not given'}, ${r.cphone || ''}, ${r.cemail || ''}`, `Route: ${r.from || '?'} to ${r.to || '?'}, ${km(c.len)} km`, `Buffer used: ${S.buffer} m either side of the fibre`, `Overall risk: ${RTXT[c.risk]}`, ``, `Fibre affected:`,
-    ...(c.hits.length ? c.hits.map(h => { const o = OPS[h.op] || {}; return `- ${opName(h.op)}, ${h.rname} (${h.type}${h.depth ? `, about ${h.depth} m deep` : ''}): ${h.xs.length ? `crosses at km ${h.xs.map(x => km(x.m)).join(', ')}; ` : ''}${h.inB ? `inside the buffer for ${km(h.inB)} km from km ${km(h.first)}; ` : ''}closest ${Math.round(h.minD)} m. Contact: ${o.desk || ''} ${o.phone || ''}, 24h NOC ${o.noc || ''}, ${o.email || ''}`; }) : ['- None found']),
+    ...(c.hits.length ? c.hits.map(h => { const o = OPS[h.op] || {}; return `- ${opName(h.op)}, ${h.rname} (${h.type}${h.depth ? `, about ${h.depth} m deep` : ''}): ${h.xs.length ? `crosses at km ${h.xs.map(x => km(x.m)).join(', ')}; ` : ''}${h.inB ? `inside the buffer for ${km(h.inB)} km from km ${km(h.first)}; ` : ''}closest ${Math.round(h.minD)} m. Contact: ${o.desk || ''} ${o.phone || ''}, 24h NOC ${o.noc || ''}, ${o.email || ''}` + gpsRows(h).map(g => `\n    ${g.what}, km ${g.km}: ${g.gps}`).join(''); }) : ['- None found']),
     ``, `Action: no excavation at the marked points until the contractor and the fibre owner complete a joint site survey and agree a protection or relocation plan.`].join('\n');
 }
 function alertLine(a) { if (!a) return ''; return `<span class="st ${a.status === 'Awaiting operator' ? 'pend' : 'ok'}">Alert sent ${nice(a.created)} · ${esc(a.status)}${a.survey ? ` for ${nice(a.survey)}` : ''}</span>`; }
@@ -220,7 +235,7 @@ function vRoad(r) {
   ${ops.map(op => {
     const mine = c.hits.filter(h => h.op === op), top = mine[0], a = S.alerts.find(x => x.road === r.id && x.op === op);
     return `<div class="card ${top.risk}"><p style="margin:0 0 6px"><span class="rk ${top.risk}">${top.risk}</span>${opCard(op, true)}</p>
-    ${mine.map(h => `<p style="margin:6px 0">${esc(h.rname)} <span class="muted">(${esc(h.type)}${h.depth ? `, about ${esc(h.depth)} m deep` : ''})</span><br>${h.xs.length ? `Crosses the road at km ${h.xs.map(x => km(x.m)).join(', ')}. ` : ''}${h.inB ? `Inside the ${S.buffer} m buffer for ${km(h.inB)} km, starting at km ${km(h.first)}. ` : ''}Closest approach ${Math.round(h.minD)} m.</p>`).join('')}
+    ${mine.map(h => `<p style="margin:6px 0">${esc(h.rname)} <span class="muted">(${esc(h.type)}${h.depth ? `, about ${esc(h.depth)} m deep` : ''})</span><br>${h.xs.length ? `Crosses the road at km ${h.xs.map(x => km(x.m)).join(', ')}. ` : ''}${h.inB ? `Inside the ${S.buffer} m buffer for ${km(h.inB)} km, starting at km ${km(h.first)}. ` : ''}Closest approach ${Math.round(h.minD)} m.</p>${gpsTable(h)}`).join('')}
     <p class="fine" style="margin:4px 0">24h NOC: ${esc(OPS[op]?.noc || 'not given')} · ${esc(OPS[op]?.email || '')}</p>
     <div class="row">${alertLine(a)}${a && U.role === 'operator' && a.status === 'Awaiting operator' ? `<button class="b s p" data-act="ack" data-id="${a.id}">Acknowledge</button>` : ''}</div></div>`;
   }).join('')}
@@ -263,7 +278,7 @@ function vAlerts() {
     const r = roadById(a.road); if (!r) return '';
     const h = C[r.id].hits.filter(x => x.op === a.op), rk = h.length ? h[0].risk : 'Clear';
     return `<div class="card ${rk}"><b><span class="rk ${rk}">${rk}</span>${esc(r.name)}</b><br><span class="fine">${U.role === 'admin' ? `${esc(opName(a.op))} · ` : ''}${esc(minName(r.min))} · works start ${nice(r.start)}</span>
-    <p style="margin:6px 0">${h.map(x => `${esc(x.rname)}: ${x.xs.length ? `crossed at km ${x.xs.map(y => km(y.m)).join(', ')}` : `${km(x.inB)} km inside the buffer`}`).join('<br>')}</p>
+    <p style="margin:6px 0">${h.map(x => `${esc(x.rname)}: ${x.xs.length ? `crossed at km ${x.xs.map(y => km(y.m)).join(', ')}` : `${km(x.inB)} km inside the buffer`}${gpsTable(x)}`).join('<br>')}</p>
     <p class="fine" style="margin:4px 0">Contractor: ${esc(r.contractor)}, ${esc(r.cphone)}, ${esc(r.cemail)}</p>
     <div class="row">${alertLine(a)}${a.webhook ? `<span class="fine">Webhook: ${esc(a.webhook)}</span>` : ''}</div>
     <div class="row">${a.status === 'Awaiting operator' ? `<button class="b s p" data-act="ack" data-id="${a.id}">Acknowledge</button>` : ''}${a.status !== 'Joint survey booked' ? `<input type="date" aria-label="Joint survey date" style="width:auto;min-height:36px" value="${dstr(daysAgo(-7))}"><button class="b s" data-act="survey" data-id="${a.id}">Book joint survey</button>` : ''}<button class="b s" data-act="road" data-id="${esc(r.id)}">Details</button></div></div>`;
@@ -491,7 +506,7 @@ function showCheck(road, c) {
   drawRoad({ ...road, draft: true }, c, { focus: true }); drawHits(road, c); fit(road.pts);
   const ops = [...new Set(c.hits.map(h => h.op))];
   $('#nr-res').innerHTML = `<div class="card ${c.risk}"><b><span class="rk ${c.risk}">${c.risk}</span>${esc(RTXT[c.risk])}</b><p style="margin:6px 0">${km(c.len)} km checked against every fibre route on record, with a ${S.buffer} m buffer.</p>
-  ${ops.map(op => { const hs = c.hits.filter(h => h.op === op); return `<p style="margin:8px 0">${opCard(op)}<br>${hs.map(h => `${esc(h.rname)}: ${h.xs.length ? `crosses at km ${h.xs.map(x => km(x.m)).join(', ')}` : h.inB ? `${km(h.inB)} km inside the buffer` : `closest ${Math.round(h.minD)} m (watch zone)`}`).join('<br>')}</p>`; }).join('')}</div>`;
+  ${ops.map(op => { const hs = c.hits.filter(h => h.op === op); return `<p style="margin:8px 0">${opCard(op)}<br>${hs.map(h => `${esc(h.rname)}: ${h.xs.length ? `crosses at km ${h.xs.map(x => km(x.m)).join(', ')}` : h.inB ? `${km(h.inB)} km inside the buffer` : `closest ${Math.round(h.minD)} m (watch zone)`}${gpsTable(h)}`).join('<br>')}</p>`; }).join('')}</div>`;
 }
 
 /* ---------- import ---------- */
@@ -560,6 +575,19 @@ async function render() {
 }
 async function go(t, s) { tab = t; sel = s ?? null; D.mode = null; D.pts = []; D.loc = null; tmp.clearLayers(); $('#map').classList.remove('drawing'); await render(); $('#panel').scrollTop = 0; }
 let tT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), 4200); }
+/* Every conflict point in view as a CSV file: road, fibre, point, km, lat, lon */
+function gpsCsv() {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Road contract', 'Road', 'State', 'Fibre owner', 'Fibre route', 'Risk', 'Point', 'Km along road', 'Latitude', 'Longitude']];
+  for (const r of S.roads.filter(r => F.rst === 'all' || r.state === F.rst)) for (const h of C[r.id].hits) {
+    if (!h.xs.length && !h.inB) continue;
+    for (const g of gpsRows(h)) { const [la, lo] = g.gps.split(', '); rows.push([r.id, r.name, r.state, opName(h.op), h.rname, h.risk, g.what, g.km, la, lo]); }
+  }
+  if (rows.length < 2) return toast('No crossings or buffer stretches to export');
+  const url = URL.createObjectURL(new Blob([rows.map(x => x.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
+  const el = document.createElement('a'); el.href = url; el.download = `conflict-gps-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 function copy(txt) { navigator.clipboard?.writeText(txt).then(() => toast('Copied')).catch(() => toast('Copy was blocked. Select the text instead.')); }
 async function act(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { toast(e.message); } finally { busy = false; } }
 
@@ -589,6 +617,7 @@ document.addEventListener('click', e => {
   else if (a === 'route') { sel = id; render(); }
   else if (a === 'zoom') { const r = roadById(id); if (r) fit(r.pts); }
   else if (a === 'copy') { const r = roadById(id); if (r) copy(noticeText(r, C[r.id])); }
+  else if (a === 'gpscsv') gpsCsv();
   else if (a === 'copyapi') copy($('#panel').querySelectorAll('pre.api')[+id]?.textContent || '');
   else if (a === 'copykey') copy(newKey || '');
   else if (a === 'ack') act(async () => { await api('POST', `/api/alerts/${id}/ack`); await load(); await render(); toast('Acknowledged. The ministry sees this on their side.'); });

@@ -71,23 +71,23 @@ function analyze(road, routes, B) {
         if (!xs.some(x => Math.abs(x.m - m) < 30)) xs.push({ m: Math.round(m), ll: lerp(road.pts[i], road.pts[i + 1], t) });
       }
     }
-    let inB = 0, inW = 0, minD = Infinity, first = null, cur = null;
-    const st = [];
+    let inB = 0, inW = 0, minD = Infinity, first = null, cur = null, curK = null;
+    const st = [], sk = [];
     for (let k = 0; k < sm.length; k++) {
       const s = sm[k];
       let d = Infinity;
       for (let j = 0; j < fp.length - 1; j++) { const v = dSeg(s.xy, fp[j], fp[j + 1]); if (v < d) d = v; }
       if (d < minD) minD = d;
       const step = k < sm.length - 1 ? sm[k + 1].m - s.m : 0;
-      if (d <= B) { inB += step; if (first === null) first = s.m; if (!cur) { cur = []; st.push(cur); } cur.push(s.ll); }
-      else { if (cur) cur.push(s.ll); cur = null; if (d <= 2 * B) inW += step; }
+      if (d <= B) { inB += step; if (first === null) first = s.m; if (!cur) { cur = []; st.push(cur); curK = [Math.round(s.m), Math.round(s.m)]; sk.push(curK); } cur.push(s.ll); curK[1] = Math.round(s.m); }
+      else { if (cur) { cur.push(s.ll); curK[1] = Math.round(s.m); } cur = null; if (d <= 2 * B) inW += step; }
     }
     if (xs.length && first === null) first = xs[0].m;
     const risk = xs.length || inB >= HIGH_PARALLEL_M ? 'High' : inB > 0 ? 'Medium' : inW > 0 ? 'Watch' : null;
     if (risk) hits.push({
       op: f.org_id, rid: f.code, rname: f.name, type: f.cable_type || '', depth: f.depth_m || 0,
       xs: xs.sort((a, b) => a.m - b.m), inB: Math.round(inB), inW: Math.round(inW), minD: Math.round(minD * 10) / 10,
-      first: first === null ? null : Math.round(first), st, risk
+      first: first === null ? null : Math.round(first), st, sk, risk
     });
   }
   hits.sort((a, b) => RANK[b.risk] - RANK[a.risk] || a.minD - b.minD);
