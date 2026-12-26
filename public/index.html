@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fibre right-of-way and site incident tracker</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="hdr">
+  <div class="top"><h1>Fibre right-of-way and site incident tracker</h1><div class="who" id="who"></div></div>
+  <nav id="tabs" aria-label="Sections"></nav>
+</header>
+<div class="split">
+  <div id="panel"><p>Loading…</p></div>
+  <div id="mapwrap"><div id="map" aria-label="Map of the South-South zone"></div><div class="legend" id="legend"></div></div>
+</div>
+<div id="toast" role="status"></div>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

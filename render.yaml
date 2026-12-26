@@ -1,0 +1,35 @@
+# Render Blueprint: one web service and one PostgreSQL database.
+# Render reads this file when you choose New > Blueprint and pick this repository.
+databases:
+  - name: fibre-row-db
+    plan: free            # free databases expire after 30 days; pick a paid plan for real use
+    region: frankfurt     # closest Render region to Nigeria
+    databaseName: fibre_row
+    user: fibre_row
+
+services:
+  - type: web
+    name: fibre-row-tracker
+    runtime: node
+    plan: free            # free services sleep when idle; first visit after a sleep takes about a minute
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fibre-row-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL        # your sign-in email for the administrator account
+        sync: false
+      - key: ADMIN_PASSWORD     # at least 10 characters; you type it in the Render dashboard
+        sync: false
+      - key: SEED_SAMPLE_DATA   # loads the invented demo organisations, roads and incidents
+        value: "true"
+      - key: DEMO_PASSWORD      # shared password for the demo accounts; Render generates it
+        generateValue: true
