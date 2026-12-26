@@ -149,3 +149,5 @@ pre{background:var(--soft);padding:10px 12px;border-radius:8px;font-size:12.5px;
 table.gps{font-size:13px;margin:6px 0 8px}
 table.gps th,table.gps td{padding:4px 6px}
 table.gps code{font-size:12.5px;white-space:nowrap}
+.brand{min-width:0}.bt2{min-width:0}
+@media (max-width:640px){.bt2 b{font-size:15px}.bt2 small{display:none}}

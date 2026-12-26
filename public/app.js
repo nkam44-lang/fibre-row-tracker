@@ -167,7 +167,7 @@ async function vLanding() {
       <div class="role"><b>CNII field teams</b><span>Log site incidents from the field and follow hotspots on the map.</span></div>
       <div class="role"><b>Task force coordinator</b><span>Sees every layer, sets the buffer, and manages people, keys and webhooks.</span></div>
     </div></div></section>
-  <footer class="foot"><div class="sec"><span>Fibre ROW Tracker · Nigeria, 36 states and the FCT</span><span>${pub.demo.length ? 'This server holds invented sample data. ' : ''}Map data © OpenStreetMap contributors</span></div></footer>`;
+  <footer class="foot"><div class="sec"><span>Telecoms Network Fibre-Optics Cable ROW Tracker · Nigeria, 36 states and the FCT</span><span>${pub.demo.length ? 'This server holds invented sample data. ' : ''}Map data © OpenStreetMap contributors</span></div></footer>`;
 }
 function roadSummary(c) {
   if (!c.hits.length) return 'No fibre within the buffer or the watch zone.';
