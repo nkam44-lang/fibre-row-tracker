@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e4eaea);--mute:light-dark(#5b6469,#9aa8ac);--teal:light-dark(#0b5d63,#5cb8be);--band:light-dark(#0b5d63,#0f3c40);--rule:light-dark(#dde2e3,#25343a);--soft:light-dark(#f2f5f5,#132023);--land:light-dark(#e6e8e3,#141c1b);--state:light-dark(#fbfbf8,#1c2826);--sea:light-dark(#cde0e6,#0a1820);--line:light-dark(#98a4a6,#41555b);--hi:#c2261d;--med:#d97706;--watch:#64748b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}

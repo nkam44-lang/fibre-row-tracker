@@ -58,7 +58,7 @@ const opColor = id => OPS[id]?.color || '#475569';
 const minName = id => MIN[id]?.name || id;
 
 /* ---------- map ---------- */
-const map = L.map('map', { minZoom: 6, maxZoom: 18, zoomSnap: .25 }).fitBounds([[4.3, 5.0], [7.5, 9.4]]);
+const map = L.map('map', { minZoom: 6, maxZoom: 18, zoomSnap: 1 }).fitBounds([[4.3, 5.0], [7.5, 9.4]]);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
 const lay = L.layerGroup().addTo(map), tmp = L.layerGroup().addTo(map);
 const fit = pts => { if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(.25), { maxZoom: 14 }); };
