@@ -119,6 +119,12 @@ const ICON = {
   bell: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d63" fill-opacity=".12"/><path d="M24 11c-6 0-10 4-10 10v6l-3 5h26l-3-5v-6c0-6-4-10-10-10z" fill="none" stroke="#0b5d63" stroke-width="3" stroke-linejoin="round"/><path d="M20 36a4 4 0 008 0" stroke="#0b5d63" stroke-width="3" fill="none"/><circle cx="34" cy="13" r="5" fill="#c2261d"/></svg>',
   pin: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d63" fill-opacity=".12"/><circle cx="24" cy="24" r="13" fill="#c2261d" fill-opacity=".18"/><circle cx="24" cy="24" r="7" fill="#c2261d" fill-opacity=".45"/><circle cx="24" cy="24" r="3" fill="#c2261d"/><path d="M10 38l8-6M38 10l-8 6" stroke="#0b5d63" stroke-width="3" stroke-linecap="round"/></svg>'
 };
+const PORTAL = {
+  operator: { tab: 'Network operators', title: 'Operator sign-in', button: 'Sign in as an operator', roles: ['operator'], note: 'For mobile network operators and fibre companies. Your account is issued by the NCC task force.' },
+  ministry: { tab: 'Works ministries', title: 'Ministry of works sign-in', button: 'Sign in as a ministry', roles: ['ministry'], note: 'For the Federal Ministry of Works, state ministries of works and the FCT Administration.' },
+  ncc: { tab: 'NCC task force', title: 'NCC task force sign-in', button: 'Sign in as NCC staff', roles: ['admin', 'field'], note: 'For the CNII task force coordinators and field teams.' }
+};
+let portal = 'operator';
 async function vLanding() {
   let pub = { demo: [], counts: null };
   try { pub = await api('GET', '/api/public'); } catch (e) { /* keep defaults */ }
@@ -131,11 +137,14 @@ async function vLanding() {
       <ul class="ticks"><li>Clash check on every road award, measured along the route</li><li>Fibre owner, contact desk and 24-hour NOC for each conflict</li><li>Hotspot map of site vandalism and outages</li></ul>
     </div>
     <form class="signin" id="login">
-      <h3>Sign in</h3><p class="fine" style="margin:0 0 6px">Accounts are issued by the task force administrator.</p>
+      <div class="ptabs" role="tablist" aria-label="Who is signing in">${Object.entries(PORTAL).map(([k, p]) => `<button type="button" role="tab" class="ptab${k === portal ? ' on' : ''}" aria-selected="${k === portal}" data-act="portal" data-id="${k}">${esc(p.tab)}</button>`).join('')}</div>
+      ${Object.entries(PORTAL).map(([k, p]) => `<div class="ppane" data-portal="${k}"${k === portal ? '' : ' hidden'}>
+        <h3>${esc(p.title)}</h3><p class="fine" style="margin:0 0 6px">${esc(p.note)}</p>
+        ${pub.demo.some(d => p.roles.includes(d.role)) ? `<details><summary>Demo accounts for this tab</summary><p class="fine">Each one uses the demo password set on the server.</p>${pub.demo.filter(d => p.roles.includes(d.role)).map(d => `<p class="demo"><code>${esc(d.email)}</code> · ${esc(d.name)}</p>`).join('')}</details>` : ''}
+      </div>`).join('')}
       <label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username" required>
       <label for="li-pw">Password</label><input id="li-pw" type="password" autocomplete="current-password" required>
-      <div class="row"><button class="b p" type="submit">Sign in</button></div><div id="li-res"></div>
-      ${pub.demo.length ? `<details><summary>Demo accounts on this server</summary><p class="fine">Each one uses the demo password set on the server.</p>${pub.demo.map(d => `<p class="demo"><code>${esc(d.email)}</code> · ${esc(ROLE[d.role])}</p>`).join('')}</details>` : ''}
+      <div class="row"><button class="b p" type="submit" id="li-go">${esc(PORTAL[portal].button)}</button></div><div id="li-res"></div>
     </form>
   </div></section>
   ${c ? `<section class="stats"><div class="stats-in">
@@ -601,7 +610,7 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id !== 'login') return;
   act(async () => {
-    try { await api('POST', '/api/auth/login', { email: val('li-email'), password: $('#li-pw').value }); }
+    try { await api('POST', '/api/auth/login', { email: val('li-email'), password: $('#li-pw').value, portal }); }
     catch (err) { $('#li-res').innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
     await load(); await go(DEF[U.role]);
   });
@@ -609,6 +618,12 @@ document.addEventListener('submit', e => {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'portal' && PORTAL[id]) {
+    portal = id;
+    document.querySelectorAll('.ptab').forEach(t => { const on = t.dataset.id === id; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+    document.querySelectorAll('.ppane').forEach(p => { p.hidden = p.dataset.portal !== id; });
+    $('#li-go').textContent = PORTAL[id].button; $('#li-res').innerHTML = ''; return;
+  }
   if (a === 'tosignin') { $('#li-email')?.focus(); $('#login')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (a === 'logout') act(async () => { await api('POST', '/api/auth/logout'); U = null; ADM = null; await go(null); });
   else if (a === 'tab') go(id);

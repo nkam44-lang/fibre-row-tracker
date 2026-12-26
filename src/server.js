@@ -180,14 +180,21 @@ app.get('/api/public', asyncH(async (_req, res) => {
   res.json({ demo: SAMPLE ? DEMO_USERS.map(([email, name, role]) => ({ email, name, role })) : [], counts: c });
 }));
 
+const PORTALS = { operator: { label: 'Network operators', roles: ['operator'] }, ministry: { label: 'Works ministries', roles: ['ministry'] }, ncc: { label: 'NCC task force', roles: ['admin', 'field'] } };
 app.post('/api/auth/login', asyncH(async (req, res) => {
   const email = str(req.body?.email, 200).toLowerCase(), pw = String(req.body?.password || '');
   const key = `${req.ip}|${email}`;
   if (limited(key)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-  const r = await q(`SELECT id,password_hash FROM users WHERE email=$1 AND active`, [email]);
+  const r = await q(`SELECT id,password_hash,role FROM users WHERE email=$1 AND active`, [email]);
   const ok = r.rows[0] && await bcrypt.compare(pw, r.rows[0].password_hash);
   if (!ok) { noteTry(key); throw new HttpError(401, 'That email and password do not match.'); }
   tries.delete(key);
+  // Each group signs in on its own tab; an account works only on its own tab.
+  const portal = str(req.body?.portal, 20);
+  if (portal && PORTALS[portal] && !PORTALS[portal].roles.includes(r.rows[0].role)) {
+    const right = Object.values(PORTALS).find(x => x.roles.includes(r.rows[0].role));
+    throw new HttpError(403, `This account signs in on the ${right ? right.label : 'other'} tab.`);
+  }
   await q(`UPDATE users SET last_login=now() WHERE id=$1`, [r.rows[0].id]);
   setSession(res, r.rows[0].id);
   res.json({ ok: true });

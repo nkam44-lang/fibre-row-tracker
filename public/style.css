@@ -151,3 +151,8 @@ table.gps th,table.gps td{padding:4px 6px}
 table.gps code{font-size:12.5px;white-space:nowrap}
 .brand{min-width:0}.bt2{min-width:0}
 @media (max-width:640px){.bt2 b{font-size:15px}.bt2 small{display:none}}
+
+.ptabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#0b5d6314;border-radius:10px;padding:4px;margin:0 0 16px}
+.ptab{border:0;background:transparent;border-radius:7px;padding:9px 6px;font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;color:var(--ink);cursor:pointer;min-height:40px}
+.ptab.on{background:var(--teal);color:#fff;box-shadow:0 1px 3px #0003}
+.ppane details{margin:6px 0 4px}

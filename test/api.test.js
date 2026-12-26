@@ -42,6 +42,20 @@ test('health and auth', async () => {
   assert.equal(r.status, 403);
 });
 
+test('each group signs in on its own tab', async () => {
+  const anon = await client();
+  const wrong = await anon('POST', '/api/auth/login', { email: 'rivers.works@demo.example', password: PW, portal: 'operator' });
+  assert.equal(wrong.status, 403); assert.match(wrong.body.error || wrong.body.message || '', /Works ministries/);
+  assert.equal((await anon('GET', '/api/bootstrap')).status, 401);
+  assert.equal((await anon('POST', '/api/auth/login', { email: 'rivers.works@demo.example', password: PW, portal: 'ministry' })).status, 200);
+  const op = await client();
+  assert.equal((await op('POST', '/api/auth/login', { email: 'deltacell@demo.example', password: PW, portal: 'ministry' })).status, 403);
+  assert.equal((await op('POST', '/api/auth/login', { email: 'deltacell@demo.example', password: PW, portal: 'operator' })).status, 200);
+  const ncc = await client();
+  assert.equal((await ncc('POST', '/api/auth/login', { email: 'field.team@demo.example', password: PW, portal: 'ncc' })).status, 200);
+  assert.equal((await ncc('POST', '/api/auth/login', { email: 'wrong@demo.example', password: PW, portal: 'ncc' })).status, 401);
+});
+
 test('ministry sees only its roads and no fibre geometry', async () => {
   const fmw = await client('federal.works@demo.example');
   const b = (await fmw('GET', '/api/bootstrap')).body;
