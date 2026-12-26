@@ -6,7 +6,8 @@ const helmet = require('helmet');
 const bcrypt = require('bcryptjs');
 const { q, migrate, pool } = require('./db');
 const { analyze, cleanPts, fromGeoJSON, lengthM, RANK } = require('./geo');
-const { ensureBase, seedSample, ITYPES, DEMO_USERS } = require('./seed');
+const { ensureBase, seedSample, ITYPES, DEMO_USERS, CON, mb } = require('./seed');
+const { STATES, ensureMinistries, seedNational } = require('./national');
 
 const PROD = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT ?? 3000);
@@ -205,7 +206,7 @@ app.get('/api/bootstrap', need(), asyncH(async (req, res) => {
   }
   res.json({
     user: { id: u.id, email: u.email, name: u.name, role: u.role, org: u.org_id, org_name: u.org_name, org_state: u.org_state },
-    buffer: E.B, orgs, roads, routes: routes.map(routeOut), alerts, sites, incidents, itypes: ITYPES.map(t => [t[0], t[1]])
+    buffer: E.B, states: STATES.map(([name, code, capital, lat, lon, zoom]) => ({ name, code, capital, lat, lon, zoom })), orgs, roads, routes: routes.map(routeOut), alerts, sites, incidents, itypes: ITYPES.map(t => [t[0], t[1]])
   });
 }));
 
@@ -447,7 +448,11 @@ app.use((err, req, res, _next) => {
 async function start() {
   await migrate();
   await ensureBase();
-  if (SAMPLE) { if (await seedSample()) { bump(); await syncAlerts(); } }
+  await ensureMinistries();
+  if (SAMPLE) {
+    const a = await seedSample(), b = await seedNational(CON, ITYPES, mb);
+    if (a || b) { bump(); await syncAlerts(); }
+  }
   return app.listen(PORT, () => console.log(`Fibre right-of-way tracker listening on ${PORT}`));
 }
 if (require.main === module) start().catch(e => { console.error(e); process.exit(1); });

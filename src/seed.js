@@ -15,7 +15,7 @@ const SAMPLE_ORGS = [
   { id: 'ct', kind: 'operator', name: 'Coastline Telecom', subtitle: 'Mobile network operator', code_prefix: 'CT', color: '#0891b2', desk: 'Transmission planning desk', phone: '+234 000 111 0301', noc: '+234 000 111 0399', email: 'row@coastline.example' },
   { id: 'rl', kind: 'operator', name: 'Rivlink Fibre Ltd', subtitle: 'Fibre infrastructure company', code_prefix: 'RL', color: '#65a30d', desk: 'Wayleave and permits desk', phone: '+234 000 111 0401', noc: '+234 000 111 0499', email: 'wayleave@rivlink.example' },
   { id: 'bw', kind: 'operator', name: 'Bightway Fibre Co.', subtitle: 'Fibre infrastructure company', code_prefix: 'BW', color: '#db2777', desk: 'Route records office', phone: '+234 000 111 0501', noc: '+234 000 111 0599', email: 'routes@bightway.example' },
-  { id: 'fmw', kind: 'ministry', name: 'Federal Ministry of Works', subtitle: 'South-South zonal office', code_prefix: 'FMW-SS' },
+  { id: 'fmw', kind: 'ministry', name: 'Federal Ministry of Works', subtitle: 'Headquarters and zonal offices', code_prefix: 'FMW-HQ' },
   { id: 'rvmw', kind: 'ministry', name: 'Rivers State Ministry of Works', state: 'Rivers', code_prefix: 'RVMW' },
   { id: 'dtmw', kind: 'ministry', name: 'Delta State Ministry of Works', state: 'Delta', code_prefix: 'DTMW' },
   { id: 'bymw', kind: 'ministry', name: 'Bayelsa State Ministry of Works', state: 'Bayelsa', code_prefix: 'BYMW' },
@@ -156,4 +156,4 @@ async function seedSample() {
   finally { client.release(); }
 }
 
-module.exports = { ensureBase, seedSample, ITYPES, DEMO_USERS };
+module.exports = { ensureBase, seedSample, ITYPES, DEMO_USERS, CON, mb };

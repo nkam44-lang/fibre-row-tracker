@@ -1,12 +1,12 @@
 'use strict';
 // Conflict engine: compares a road route with fibre routes.
 // Points are [lat, lon] in WGS84. Distances use a local equirectangular
-// projection centred on the South-South zone, accurate to well under 1%
-// over the distances that matter here (metres to a few km).
+// projection centred on each road's own mean latitude, accurate to well
+// under 1% over the distances that matter here (metres to a few km).
 
-const KX = 111320 * Math.cos(5.5 * Math.PI / 180);
 const KY = 110574;
-const P = ([a, b]) => [b * KX, a * KY];
+const proj = lat0 => { const kx = 111320 * Math.cos(lat0 * Math.PI / 180); return ([a, b]) => [b * kx, a * KY]; };
+const meanLat = pts => pts.reduce((s, p) => s + p[0], 0) / pts.length;
 const RANK = { High: 3, Medium: 2, Watch: 1, Clear: 0 };
 const SAMPLE_STEP_M = 20;
 const HIGH_PARALLEL_M = 500;
@@ -34,6 +34,7 @@ const overlap = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <
 const lerp = (a, b, t) => [+(a[0] + t * (b[0] - a[0])).toFixed(6), +(a[1] + t * (b[1] - a[1])).toFixed(6)];
 
 function lengthM(pts) {
+  const P = proj(meanLat(pts));
   let s = 0;
   for (let i = 1; i < pts.length; i++) { const a = P(pts[i - 1]), b = P(pts[i]); s += Math.hypot(b[0] - a[0], b[1] - a[1]); }
   return s;
@@ -45,6 +46,7 @@ function lengthM(pts) {
  * @param {number} B buffer in metres either side of the fibre
  */
 function analyze(road, routes, B) {
+  const P = proj(meanLat(road.pts));
   const rp = road.pts.map(P), cum = [0];
   for (let i = 1; i < rp.length; i++) cum.push(cum[i - 1] + Math.hypot(rp[i][0] - rp[i - 1][0], rp[i][1] - rp[i - 1][1]));
   const L = cum[cum.length - 1], sm = [];

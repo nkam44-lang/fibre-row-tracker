@@ -1,8 +1,8 @@
 # Fibre right-of-way and site incident tracker
 
-A web application that stops road construction from cutting fibre optic cables, and tracks vandalism and outages at telecom sites.
+A web application that stops road construction from cutting fibre optic cables, and tracks vandalism and outages at telecom sites, across all 36 states of Nigeria and the FCT.
 
-- **Ministries of works** (federal and state) enter an awarded road contract with its route GPS points, address and contractor. The app checks the route against every fibre route on record and shows who owns any fibre in the way, with their contact desk and 24-hour NOC.
+- **Ministries of works** (the federal ministry, each of the 36 state ministries and the FCT Administration) enter an awarded road contract with its route GPS points, address and contractor. The app checks the route against every fibre route on record and shows who owns any fibre in the way, with their contact desk and 24-hour NOC.
 - **Mobile network operators and fibre companies** keep their fibre right-of-way routes up to date, by hand, by file upload or through the API. They get an alert, in the app and by signed webhook, whenever an awarded road crosses or runs close to their fibre, and can acknowledge it and book a joint site survey.
 - **Field teams** log vandalism and outages at telecom sites and see hotspots on the map.
 - **The task force administrator** sees everything, sets the conflict buffer, manages people, organisations, API keys and webhooks.
