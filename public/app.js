@@ -89,18 +89,60 @@ const LG = {
 const roadById = id => S.roads.find(r => r.id === id);
 
 /* ---------- views ---------- */
-async function vLogin() {
-  legend([]);
-  let demo = [];
-  try { demo = (await api('GET', '/api/public')).demo; } catch (e) { demo = []; }
-  return `<div class="login"><h2 class="big">Stop road works from cutting fibre</h2>
-  <p class="lead">Ministries check an awarded road against every operator's fibre route before work starts, and see who owns the fibre and who to call. Field teams log vandalism and outages at telecom sites and see where the hotspots are.</p>
-  <form id="login">
-  <label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username" required>
-  <label for="li-pw">Password</label><input id="li-pw" type="password" autocomplete="current-password" required>
-  <div class="row"><button class="b p" type="submit">Sign in</button></div><div id="li-res"></div></form>
-  ${demo.length ? `<h3>Demo accounts</h3><p class="fine">This server has sample data loaded. Each demo account uses the demo password set on the server.</p>${demo.map(d => `<p class="demo"><code>${esc(d.email)}</code> · ${esc(ROLE[d.role])}</p>`).join('')}` : ''}
-  <p class="fine">Accounts are created by the task force administrator.</p></div>`;
+const ICON = {
+  road: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d63" fill-opacity=".12"/><path d="M14 38l6-28M34 38l-6-28" stroke="#0b5d63" stroke-width="3" stroke-linecap="round"/><path d="M24 14v4M24 23v4M24 32v4" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/><path d="M8 26c10-2 22 2 32-2" stroke="#c2261d" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+  bell: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d63" fill-opacity=".12"/><path d="M24 11c-6 0-10 4-10 10v6l-3 5h26l-3-5v-6c0-6-4-10-10-10z" fill="none" stroke="#0b5d63" stroke-width="3" stroke-linejoin="round"/><path d="M20 36a4 4 0 008 0" stroke="#0b5d63" stroke-width="3" fill="none"/><circle cx="34" cy="13" r="5" fill="#c2261d"/></svg>',
+  pin: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0b5d63" fill-opacity=".12"/><circle cx="24" cy="24" r="13" fill="#c2261d" fill-opacity=".18"/><circle cx="24" cy="24" r="7" fill="#c2261d" fill-opacity=".45"/><circle cx="24" cy="24" r="3" fill="#c2261d"/><path d="M10 38l8-6M38 10l-8 6" stroke="#0b5d63" stroke-width="3" stroke-linecap="round"/></svg>'
+};
+async function vLanding() {
+  let pub = { demo: [], counts: null };
+  try { pub = await api('GET', '/api/public'); } catch (e) { /* keep defaults */ }
+  const c = pub.counts;
+  return `<section class="hero"><div class="hero-in">
+    <div>
+      <p class="kicker">For ministries of works, network operators and CNII field teams</p>
+      <h2>Protect fibre before the first excavator arrives</h2>
+      <p class="lead">Check every awarded road against every fibre route on record, alert the cable owner with the right contact, and track vandalism and outages at telecom sites across the South-South zone.</p>
+      <ul class="ticks"><li>Clash check on every road award, measured along the route</li><li>Fibre owner, contact desk and 24-hour NOC for each conflict</li><li>Hotspot map of site vandalism and outages</li></ul>
+    </div>
+    <form class="signin" id="login">
+      <h3>Sign in</h3><p class="fine" style="margin:0 0 6px">Accounts are issued by the task force administrator.</p>
+      <label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username" required>
+      <label for="li-pw">Password</label><input id="li-pw" type="password" autocomplete="current-password" required>
+      <div class="row"><button class="b p" type="submit">Sign in</button></div><div id="li-res"></div>
+      ${pub.demo.length ? `<details><summary>Demo accounts on this server</summary><p class="fine">Each one uses the demo password set on the server.</p>${pub.demo.map(d => `<p class="demo"><code>${esc(d.email)}</code> · ${esc(ROLE[d.role])}</p>`).join('')}</details>` : ''}
+    </form>
+  </div></section>
+  ${c ? `<section class="stats"><div class="stats-in">
+    <div><b>${c.roads}</b><span>Road contracts checked</span></div>
+    <div><b>${c.routes}</b><span>Fibre routes on record</span></div>
+    <div><b>${c.operators}</b><span>Operators and fibre companies</span></div>
+    <div><b>${c.incidents}</b><span>Site incidents logged</span></div>
+  </div></section>` : ''}
+  <section class="sec"><h2>One record of where the fibre runs</h2>
+    <p class="sub">Road works are the most common cause of fibre cuts. The tracker puts every operator's routes and every ministry's awards in one place, so the clash is found on paper and not by a digger.</p>
+    <div class="feat">
+      <div class="fc">${ICON.road}<h3>Road and fibre clash check</h3><p>Each awarded route is compared with every fibre route, using a buffer either side of the cable. Crossings and parallel stretches are marked by kilometre.</p></div>
+      <div class="fc">${ICON.bell}<h3>Alerts to the right owner</h3><p>The fibre owner gets an alert with the contractor's details, in the app and by signed webhook, and books a joint site survey before work starts.</p></div>
+      <div class="fc">${ICON.pin}<h3>Site incident hotspots</h3><p>Field teams log battery theft, cable theft, diesel siphoning and outages at sites, and see where incidents cluster by area and type.</p></div>
+    </div></section>
+  <section class="sec" style="padding-top:0"><h2>How it works</h2>
+    <p class="sub">From contract award to safe excavation, in four steps.</p>
+    <ol class="steps">
+      <li><b>Ministry enters the award</b><span>Route GPS points, addresses and contractor, typed in, uploaded or sent by API.</span></li>
+      <li><b>The tracker checks the route</b><span>Every fibre route is tested for crossings and for stretches inside the buffer.</span></li>
+      <li><b>The fibre owner is alerted</b><span>The operator acknowledges and books a joint survey with the contractor.</span></li>
+      <li><b>Work goes ahead safely</b><span>Marked points are protected or the cable is moved before digging starts.</span></li>
+    </ol></section>
+  <section class="rolesband"><div class="sec"><h2 style="color:#fff">Built for each role</h2>
+    <p class="sub">Each account sees only what its work needs. Fibre routes are critical national information infrastructure, so ministries see only the stretches that meet their roads.</p>
+    <div class="roles">
+      <div class="role"><b>Ministries of works</b><span>Check road awards before work starts and see who owns the fibre in the way.</span></div>
+      <div class="role"><b>Operators and fibre companies</b><span>Keep routes up to date, get alerts, and connect GIS systems through the API.</span></div>
+      <div class="role"><b>CNII field teams</b><span>Log site incidents from the field and follow hotspots on the map.</span></div>
+      <div class="role"><b>Task force coordinator</b><span>Sees every layer, sets the buffer, and manages people, keys and webhooks.</span></div>
+    </div></div></section>
+  <footer class="foot"><div class="sec"><span>Fibre ROW Tracker · South-South zone</span><span>${pub.demo.length ? 'This server holds invented sample data. ' : ''}Map data © OpenStreetMap contributors</span></div></footer>`;
 }
 function roadSummary(c) {
   if (!c.hits.length) return 'No fibre within the buffer or the watch zone.';
@@ -431,16 +473,24 @@ async function importFile(input, target) {
 
 /* ---------- render ---------- */
 function renderTop() {
-  $('#who').innerHTML = U ? `<span>${esc(ROLE[U.role])}: <b>${esc(U.org_name)}</b> · ${esc(U.name)}</span><button class="hb" data-act="logout">Sign out</button>` : '';
+  $('#who').innerHTML = U ? `<span>${esc(ROLE[U.role])}: <b>${esc(U.org_name)}</b> · ${esc(U.name)}</span><button class="hb" data-act="logout">Sign out</button>` : '<button class="hb" data-act="tosignin">Sign in</button>';
   const pend = U ? S.alerts.filter(a => a.status === 'Awaiting operator').length : 0;
   $('#tabs').innerHTML = U ? Object.entries(TABS).filter(([, v]) => v.r.includes(U.role)).map(([k, v]) => `<button data-act="tab" data-id="${k}"${k === tab ? ' aria-current="page"' : ''}>${v.t}${k === 'alerts' && pend ? `<span class="n">${pend}</span>` : ''}</button>`).join('') : '';
   document.documentElement.style.setProperty('--hh', $('#hdr').offsetHeight + 'px');
 }
 const VIEWS = { overview: vOverview, conflicts: vConflicts, newroad: vNewRoad, alerts: vAlerts, fibre: vFibre, incidents: vIncidents, report: vReport, data: vData, people: vPeople };
+let workShown = false;
 async function render() {
   renderTop(); lay.clearLayers();
-  const f = U && VIEWS[tab] || vLogin;
-  $('#panel').innerHTML = await f();
+  if (!U) {
+    $('#work').hidden = true; $('#landing').hidden = false; workShown = false;
+    $('#landing').innerHTML = await vLanding();
+    if (location.hash) history.replaceState(null, '', location.pathname);
+    return;
+  }
+  $('#landing').hidden = true; $('#landing').innerHTML = ''; $('#work').hidden = false;
+  if (!workShown) { workShown = true; map.invalidateSize(); map.fitBounds([[4.3, 5.0], [7.5, 9.4]]); }
+  $('#panel').innerHTML = await VIEWS[tab]();
   if (location.hash.slice(1) !== (tab || '')) history.replaceState(null, '', tab ? '#' + tab : location.pathname);
   setTimeout(() => map.invalidateSize(), 0);
 }
@@ -467,7 +517,8 @@ document.addEventListener('submit', e => {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'logout') act(async () => { await api('POST', '/api/auth/logout'); U = null; ADM = null; await go(null); });
+  if (a === 'tosignin') { $('#li-email')?.focus(); $('#login')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else if (a === 'logout') act(async () => { await api('POST', '/api/auth/logout'); U = null; ADM = null; await go(null); });
   else if (a === 'tab') go(id);
   else if (a === 'road') go('conflicts', id);
   else if (a === 'back') go('conflicts');

@@ -165,7 +165,11 @@ app.get('/health', asyncH(async (_req, res) => { await q('SELECT 1'); res.json({
 app.use(loadUser);
 app.use('/api', sameOrigin);
 
-app.get('/api/public', (_req, res) => res.json({ demo: SAMPLE ? DEMO_USERS.map(([email, name, role]) => ({ email, name, role })) : [] }));
+app.get('/api/public', asyncH(async (_req, res) => {
+  const c = (await q(`SELECT (SELECT count(*) FROM road_contracts)::int roads, (SELECT count(*) FROM fibre_routes)::int routes,
+    (SELECT count(*) FROM orgs WHERE kind='operator')::int operators, (SELECT count(*) FROM incidents)::int incidents`)).rows[0];
+  res.json({ demo: SAMPLE ? DEMO_USERS.map(([email, name, role]) => ({ email, name, role })) : [], counts: c });
+}));
 
 app.post('/api/auth/login', asyncH(async (req, res) => {
   const email = str(req.body?.email, 200).toLowerCase(), pw = String(req.body?.password || '');
