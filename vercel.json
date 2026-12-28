@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "",
+  "outputDirectory": "vercel-static",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{public/**,src/**,node_modules/leaflet/dist/**}",
+      "maxDuration": 60
+    }
+  },
+  "regions": ["fra1"],
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+}

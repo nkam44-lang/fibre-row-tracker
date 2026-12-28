@@ -11,8 +11,10 @@ const { STATES, ensureMinistries, seedNational } = require('./national');
 
 const PROD = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT ?? 3000);
-const SECRET = process.env.SESSION_SECRET || (PROD ? null : 'dev-only-secret-change-me');
-if (!SECRET) { console.error('SESSION_SECRET must be set in production.'); process.exit(1); }
+const ON_VERCEL = !!process.env.VERCEL;
+// On Vercel the secret can be left unset: the app then makes one and keeps it in the database.
+let SECRET = process.env.SESSION_SECRET || (PROD || ON_VERCEL ? null : 'dev-only-secret-change-me');
+if (!SECRET && !ON_VERCEL) { console.error('SESSION_SECRET must be set in production.'); process.exit(1); }
 const SAMPLE = process.env.SEED_SAMPLE_DATA === 'true';
 const SESSION_HOURS = 12;
 
@@ -94,11 +96,12 @@ function limited(key) {
 const noteTry = key => tries.get(key).push(Date.now());
 
 /* ---------------- conflict engine with cache ---------------- */
-let version = 0, cache = null;
-const bump = () => { version++; cache = null; };
-async function getBuffer() { const r = await q(`SELECT value FROM settings WHERE key='buffer_m'`); return Number(r.rows[0]?.value) || 50; }
+// The data version lives in the database, so every server instance (Render, or many on Vercel) sees each change.
+let cache = null;
+async function bump() { cache = null; await q(`UPDATE settings SET value=(COALESCE(NULLIF(value,''),'0')::bigint + 1)::text WHERE key='data_version'`); }
 async function engine() {
-  const B = await getBuffer();
+  const st = Object.fromEntries((await q(`SELECT key, value FROM settings WHERE key IN ('buffer_m','data_version')`)).rows.map(r => [r.key, r.value]));
+  const B = Number(st.buffer_m) || 50, version = st.data_version || '0';
   if (cache && cache.v === version && cache.B === B) return cache;
   const [routes, roads] = await Promise.all([
     q(`SELECT code,org_id,name,cable_type,depth_m,pts,source,updated_at FROM fibre_routes ORDER BY code`),
@@ -255,7 +258,7 @@ async function saveRoad(user, b, source) {
   const vals = [no, r.name, m.id, r.state, r.lgas, r.from, r.to, r.contractor, r.cphone, r.cemail, r.awarded, r.start, r.status, JSON.stringify(r.pts), source];
   if (ex) await q(`UPDATE road_contracts SET name=$2,state=$4,lgas=$5,from_addr=$6,to_addr=$7,contractor_name=$8,contractor_phone=$9,contractor_email=$10,awarded_on=$11,start_on=$12,status=$13,pts=$14,source=$15,updated_at=now() WHERE contract_no=$1`, vals);
   else await q(`INSERT INTO road_contracts (contract_no,name,ministry_id,state,lgas,from_addr,to_addr,contractor_name,contractor_phone,contractor_email,awarded_on,start_on,status,pts,source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, vals);
-  bump();
+  await bump();
   const alerts = await syncAlerts();
   const E = await engine(), row = E.roads.find(x => x.contract_no === no);
   await audit(user, ex ? 'road.update' : 'road.create', { contract_no: no, source });
@@ -278,7 +281,7 @@ async function saveRoute(user, b, source) {
   const vals = [code, o.id, str(b.name, 200) || code, str(b.type || b.cable || b.cable_type, 60) || 'Buried duct', Number.isFinite(depth) ? depth : null, JSON.stringify(pts), source];
   if (ex) await q(`UPDATE fibre_routes SET name=$3,cable_type=$4,depth_m=$5,pts=$6,source=$7,updated_at=now() WHERE code=$1`, vals);
   else await q(`INSERT INTO fibre_routes (code,org_id,name,cable_type,depth_m,pts,source) VALUES ($1,$2,$3,$4,$5,$6,$7)`, vals);
-  bump();
+  await bump();
   const alerts = await syncAlerts();
   const E = await engine();
   const roads_hit = E.roads.filter(r => E.A.get(r.id).hits.some(h => h.rid === code)).length;
@@ -480,7 +483,7 @@ app.get('/api/v1/conflicts', asyncH(apiKey), asyncH(async (req, res) => {
 
 /* ---------------- static front end ---------------- */
 app.use('/vendor/leaflet', express.static(path.join(path.dirname(require.resolve('leaflet/package.json')), 'dist'), { maxAge: '7d' }));
-const VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 8);
+const VER = (process.env.RENDER_GIT_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || String(Date.now())).replace(/^dpl_/, '').slice(0, 8);
 const INDEX = require('fs').readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8').replace(/(\/(?:style\.css|app\.js))/g, `$1?v=${VER}`);
 app.get(['/', '/index.html'], (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(INDEX); });
 app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: PROD ? '7d' : 0, index: false }));
@@ -491,16 +494,51 @@ app.use((err, req, res, _next) => {
   res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server.' : err.message });
 });
 
-async function start() {
-  await migrate();
-  await ensureBase();
-  await ensureMinistries();
-  if (SAMPLE) {
-    const a = await seedSample(), b = await seedNational(CON, ITYPES, mb);
-    await ensureDemoUsers();
-    if (a || b) { bump(); await syncAlerts(); }
+/* Set up the database once per server instance. A lock keeps two instances from doing it at the same time. */
+async function init() {
+  const c = await pool.connect();
+  try {
+    await c.query('SELECT pg_advisory_lock(7734001)');
+    await migrate();
+    await ensureBase();
+    await ensureMinistries();
+    if (SAMPLE) {
+      const a = await seedSample(), b = await seedNational(CON, ITYPES, mb);
+      await ensureDemoUsers();
+      if (a || b) { await bump(); await syncAlerts(); }
+    }
+    if (!SECRET) {
+      await q(`INSERT INTO settings (key, value) VALUES ('session_secret', $1) ON CONFLICT DO NOTHING`, [crypto.randomBytes(32).toString('base64url')]);
+      SECRET = (await q(`SELECT value FROM settings WHERE key='session_secret'`)).rows[0].value;
+    }
+  } finally {
+    await c.query('SELECT pg_advisory_unlock(7734001)').catch(() => {});
+    c.release();
   }
+}
+let ready = null;
+const whenReady = () => (ready = ready || init().catch(e => { ready = null; throw e; }));
+
+async function start() {
+  await whenReady();
   return app.listen(PORT, () => console.log(`Fibre right-of-way tracker listening on ${PORT}`));
 }
 if (require.main === module) start().catch(e => { console.error(e); process.exit(1); });
-module.exports = { app, start, pool };
+
+/* Vercel runs the app as a function: set up on the first request, and explain a missing database plainly. */
+const SETUP_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup needed</title>
+<body style="font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:60px auto;padding:0 20px;color:#16302f">
+<h1 style="font-size:24px">The tracker needs its database</h1>
+<p>This deployment has no PostgreSQL database connected yet. In the Vercel project, open <b>Storage</b>, create or connect a Postgres database (for example Neon), and connect it to this project. Vercel then adds <code>DATABASE_URL</code> for you.</p>
+<p>To load the sample data and demo accounts, also add <code>SEED_SAMPLE_DATA</code> set to <code>true</code> and <code>DEMO_PASSWORD</code> under <b>Settings &gt; Environment Variables</b>, then redeploy.</p></body></html>`;
+async function vercelHandler(req, res) {
+  if (!pool) {
+    res.statusCode = 503;
+    if (String(req.url).startsWith('/api/')) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ error: 'The database is not connected yet.' })); }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(SETUP_PAGE);
+  }
+  try { await whenReady(); }
+  catch (e) { console.error('Setup failed', e); res.statusCode = 503; res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ error: 'The server could not reach its database. Try again in a minute.' })); }
+  return app(req, res);
+}
+module.exports = { app, start, pool, vercelHandler };

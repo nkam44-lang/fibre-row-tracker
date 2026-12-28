@@ -78,3 +78,12 @@ Open http://localhost:3000. Run the tests against a throwaway database with `npm
 - Add single sign-on for ministries and operators, and regular database backups.
 
 All organisations, contacts, contractors and routes in the sample data are invented.
+
+## Deploy on Vercel
+
+The same code runs on Vercel as one serverless function (`api/index.js`, see `vercel.json`).
+
+1. Import the repository as a Vercel project. Leave the framework as Other.
+2. In the project, open Storage and connect a Postgres database (for example Neon, in a European region). Vercel adds `DATABASE_URL`.
+3. Under Settings > Environment Variables add `SEED_SAMPLE_DATA=true` and `DEMO_PASSWORD` for the sample data and demo accounts, and optionally `ADMIN_EMAIL` and `ADMIN_PASSWORD`. `SESSION_SECRET` is optional on Vercel: if it is not set, the app makes one and keeps it in the database.
+4. Redeploy. Until a database is connected, the site shows a short setup page.

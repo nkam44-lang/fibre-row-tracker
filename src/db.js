@@ -1,14 +1,18 @@
 'use strict';
 const { Pool } = require('pg');
 
-const url = process.env.DATABASE_URL;
-if (!url) {
+// Render sets DATABASE_URL; Vercel's Postgres integrations set DATABASE_URL or POSTGRES_URL.
+const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+const ON_VERCEL = !!process.env.VERCEL;
+if (!url && !ON_VERCEL) {
   console.error('DATABASE_URL is not set. Point it at a PostgreSQL database.');
   process.exit(1);
 }
-// Render's internal connection string needs no TLS; external ones do.
-const needsTls = /render\.com/.test(url) || process.env.PGSSL === 'true';
-const pool = new Pool({ connectionString: url, ssl: needsTls ? { rejectUnauthorized: false } : undefined, max: 10 });
+// Render's internal connection string needs no TLS; hosted ones (Render external, Neon and others) do.
+const needsTls = /render\.com|neon\.tech|sslmode=require/.test(url) || process.env.PGSSL === 'true';
+const pool = url
+  ? new Pool({ connectionString: url.replace(/[?&]sslmode=require/, ''), ssl: needsTls ? { rejectUnauthorized: false } : undefined, max: ON_VERCEL ? 3 : 10, idleTimeoutMillis: ON_VERCEL ? 10000 : 30000 })
+  : null;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS orgs (
@@ -114,6 +118,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 ALTER TABLE incidents ADD COLUMN IF NOT EXISTS route_code TEXT;
 ALTER TABLE incidents ADD COLUMN IF NOT EXISTS related_road TEXT;
 INSERT INTO settings (key, value) VALUES ('buffer_m', '50') ON CONFLICT DO NOTHING;
+INSERT INTO settings (key, value) VALUES ('data_version', '0') ON CONFLICT DO NOTHING;
 `;
 
 async function migrate() { await pool.query(SCHEMA); }
